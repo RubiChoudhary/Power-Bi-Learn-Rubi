@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 260" fill="none">
+  <rect width="800" height="260" rx="20" fill="#F8FAFC"/>
+  <text x="32" y="38" fill="#0B1F3A" font-family="sans-serif" font-size="16" font-weight="700">How Raw Data Becomes a Smart Business Decision</text>
+  <text x="32" y="58" fill="#64748B" font-family="sans-serif" font-size="12">Every Data Analyst follows these 5 clear steps — no guesswork required</text>
+
+  <!-- Step 1 -->
+  <rect x="32" y="88" width="130" height="132" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <circle cx="56" cy="114" r="13" fill="#0B1F3A"/>
+  <text x="56" y="118" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-size="12" font-weight="700">1</text>
+  <text x="46" y="148" fill="#0B1F3A" font-family="sans-serif" font-size="13" font-weight="700">Collect</text>
+  <text x="46" y="168" fill="#475569" font-family="sans-serif" font-size="11">Receipts, Excel,</text>
+  <text x="46" y="183" fill="#475569" font-family="sans-serif" font-size="11">SQL &amp; CSV files</text>
+
+  <path d="M168 154 H188" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M183 149 L189 154 L183 159" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 -->
+  <rect x="194" y="88" width="130" height="132" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <circle cx="218" cy="114" r="13" fill="#0B1F3A"/>
+  <text x="218" y="118" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-size="12" font-weight="700">2</text>
+  <text x="208" y="148" fill="#0B1F3A" font-family="sans-serif" font-size="13" font-weight="700">Clean</text>
+  <text x="208" y="168" fill="#475569" font-family="sans-serif" font-size="11">Fix typos, nulls,</text>
+  <text x="208" y="183" fill="#475569" font-family="sans-serif" font-size="11">&amp; duplicate rows</text>
+
+  <path d="M330 154 H350" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M345 149 L351 154 L345 159" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 -->
+  <rect x="356" y="88" width="130" height="132" rx="14" fill="#0B1F3A"/>
+  <circle cx="380" cy="114" r="13" fill="#10B981"/>
+  <text x="380" y="118" text-anchor="middle" fill="#061326" font-family="sans-serif" font-size="12" font-weight="700">3</text>
+  <text x="370" y="148" fill="#FFFFFF" font-family="sans-serif" font-size="13" font-weight="700">Analyse</text>
+  <text x="370" y="168" fill="#CBD5E1" font-family="sans-serif" font-size="11">Spot patterns,</text>
+  <text x="370" y="183" fill="#CBD5E1" font-family="sans-serif" font-size="11">KPIs &amp; trends</text>
+
+  <path d="M492 154 H512" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M507 149 L513 154 L507 159" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 4 -->
+  <rect x="518" y="88" width="130" height="132" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <circle cx="542" cy="114" r="13" fill="#0B1F3A"/>
+  <text x="542" y="118" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-size="12" font-weight="700">4</text>
+  <text x="532" y="148" fill="#0B1F3A" font-family="sans-serif" font-size="13" font-weight="700">Visualise</text>
+  <text x="532" y="168" fill="#475569" font-family="sans-serif" font-size="11">Build clear</text>
+  <text x="532" y="183" fill="#475569" font-family="sans-serif" font-size="11">Power BI charts</text>
+
+  <path d="M654 154 H674" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M669 149 L675 154 L669 159" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 5 -->
+  <rect x="680" y="88" width="94" height="132" rx="14" fill="#ECFDF5" stroke="#10B981" stroke-width="1.8"/>
+  <circle cx="702" cy="114" r="13" fill="#10B981"/>
+  <text x="702" y="118" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-size="12" font-weight="700">5</text>
+  <text x="692" y="148" fill="#065F46" font-family="sans-serif" font-size="13" font-weight="700">Decide</text>
+  <text x="692" y="168" fill="#047857" font-family="sans-serif" font-size="11">Take smart</text>
+  <text x="692" y="183" fill="#047857" font-family="sans-serif" font-size="11">action!</text>
+</svg>

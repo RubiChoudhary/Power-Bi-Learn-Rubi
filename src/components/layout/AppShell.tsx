@@ -1,0 +1,276 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  IconAward,
+  IconBook,
+  IconBriefcase,
+  IconHome,
+  IconSearch,
+  IconTerminal,
+} from "@/components/common/Icons";
+import { ALL_LESSONS } from "@/data/lessons";
+import { SUBJECTS } from "@/data/subjects";
+import { useLearningProgress } from "@/hooks/useLearningProgress";
+import { LevelBadge } from "@/components/common/LevelBadge";
+
+const NAV_ITEMS = [
+  { href: "/", label: "Dashboard", icon: IconHome },
+  { href: "/library", label: "Learning Library", icon: IconBook },
+  { href: "/practice", label: "Practice Zone", icon: IconTerminal },
+  { href: "/projects", label: "Portfolio Projects", icon: IconBriefcase },
+  { href: "/achievements", label: "Achievements", icon: IconAward },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { progress } = useLearningProgress();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return ALL_LESSONS.filter((lesson) => {
+      const subject = SUBJECTS.find((s) => s.id === lesson.subjectId);
+      return (
+        lesson.title.toLowerCase().includes(q) ||
+        lesson.simpleIntro.toLowerCase().includes(q) ||
+        (subject && subject.title.toLowerCase().includes(q))
+      );
+    }).slice(0, 7);
+  }, [searchQuery]);
+
+  const completedCount = progress.completedLessons.length;
+  const totalCount = ALL_LESSONS.length;
+  const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+  return (
+    <div className="min-h-screen flex bg-[#F8FAFC] text-slate-900">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#0B1F3A] text-white border-r border-slate-800 z-30">
+        <div className="flex items-center gap-3 px-6 h-16 border-b border-white/10">
+          <img src="/icons/datapath-logo.svg" alt="Learn Rubi" className="w-9 h-9 rounded-lg" />
+          <div>
+            <span className="font-bold text-lg tracking-tight text-white">Learn Rubi</span>
+            <p className="text-[11px] text-emerald-300 font-medium leading-none">
+              Never Give Up
+            </p>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                  active
+                    ? "bg-emerald-500 text-white shadow-sm"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+
+          <div className="pt-6 px-2">
+            <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">
+              Subjects (Self-Paced)
+            </p>
+            <div className="space-y-0.5">
+              {SUBJECTS.map((sub) => {
+                const active = pathname.startsWith(`/library/${sub.id}`);
+                return (
+                  <Link
+                    key={sub.id}
+                    href={`/library/${sub.id}`}
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                      active
+                        ? "bg-white/15 text-white font-semibold"
+                        : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    }`}
+                  >
+                    <span className="truncate">{sub.shortTitle}</span>
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: sub.accentColor }}
+                    />
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </nav>
+
+        <div className="p-4 m-3 rounded-xl bg-white/5 border border-white/10">
+          <div className="flex items-center justify-between text-xs mb-1.5">
+            <span className="text-slate-300 font-medium">Overall Progress</span>
+            <span className="text-emerald-400 font-bold">{pct}%</span>
+          </div>
+          <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-emerald-400 rounded-full transition-all duration-500"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <p className="text-[11px] text-slate-400 mt-2">
+            {completedCount} of {totalCount} topics mastered
+          </p>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] bg-[#0B1F3A] text-white flex flex-col h-full z-10 p-4 overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <img src="/icons/datapath-logo.svg" alt="Learn Rubi" className="w-8 h-8 rounded-lg" />
+                <div>
+                  <span className="font-bold text-base block leading-tight">Learn Rubi</span>
+                  <span className="text-[10px] text-emerald-300 font-medium block leading-none">Never Give Up</span>
+                </div>
+              </div>
+              <button
+                onClick={() => setMobileOpen(false)}
+                className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10"
+                aria-label="Close menu"
+              >
+                ✕
+              </button>
+            </div>
+            <nav className="mt-4 space-y-1">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium ${
+                      active
+                        ? "bg-emerald-500 text-white"
+                        : "text-slate-300 hover:bg-white/10"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Column */}
+      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+        {/* Top Header */}
+        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200 h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+              aria-label="Open menu"
+            >
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div className="hidden sm:block">
+              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
+                Self-Paced Mastery
+              </span>
+            </div>
+          </div>
+
+          {/* Global Search */}
+          <div className="relative flex-1 max-w-md">
+            <div className="relative">
+              <IconSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                placeholder="Search topics (e.g. XLOOKUP, DAX, Star Schema, SQL)..."
+                className="w-full pl-10 pr-4 py-2 text-sm bg-slate-100 border border-transparent focus:bg-white focus:border-emerald-500 rounded-xl outline-none transition-all"
+              />
+            </div>
+
+            {searchFocused && searchQuery.trim().length > 0 && (
+              <div className="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-40">
+                {searchResults.length === 0 ? (
+                  <div className="p-4 text-sm text-slate-500 text-center">
+                    No topics found for &ldquo;{searchQuery}&rdquo;
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                    {searchResults.map((res) => {
+                      const sub = SUBJECTS.find((s) => s.id === res.subjectId);
+                      return (
+                        <button
+                          key={res.id}
+                          type="button"
+                          onMouseDown={() => {
+                            setSearchQuery("");
+                            router.push(`/library/${res.subjectId}/${res.slug}`);
+                          }}
+                          className="w-full text-left px-4 py-3 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[#0B1F3A] truncate">
+                              {res.title}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate">{sub?.title}</p>
+                          </div>
+                          <LevelBadge level={res.level} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="hidden md:flex items-center gap-2">
+            <Link
+              href="/practice"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0B1F3A] text-white hover:bg-[#132B4C] transition-colors"
+            >
+              Practice Zone
+            </Link>
+          </div>
+        </header>
+
+        {/* Page Body */}
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
