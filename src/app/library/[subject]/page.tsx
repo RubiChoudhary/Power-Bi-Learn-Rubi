@@ -1,0 +1,206 @@
+"use client";
+
+import React, { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { getSubjectById } from "@/data/subjects";
+import { getLessonsBySubject } from "@/data/lessons";
+import { useLearningProgress } from "@/hooks/useLearningProgress";
+import { makeLessonKey } from "@/utils/formatters";
+import { LevelBadge } from "@/components/common/LevelBadge";
+import { IconCheck, SubjectIcon } from "@/components/common/Icons";
+import { DifficultyLevel } from "@/utils/types";
+
+function SubjectPageContent() {
+  const params = useParams<{ subject: string }>();
+  const subjectId = params.subject;
+  const subject = getSubjectById(subjectId);
+  const lessons = getLessonsBySubject(subjectId);
+  const { progress } = useLearningProgress();
+  const [levelFilter, setLevelFilter] = useState<"All" | DifficultyLevel>("All");
+
+  const filtered = useMemo(() => {
+    if (levelFilter === "All") return lessons;
+    return lessons.filter((l) => l.level === levelFilter);
+  }, [lessons, levelFilter]);
+
+  if (!subject) {
+    return (
+      <div className="card-surface p-8 text-center">
+        <h1 className="text-xl font-bold text-[#0B1F3A]">Subject Not Found</h1>
+        <Link href="/library" className="text-sm font-semibold text-emerald-600 mt-3 inline-block">
+          ← Back to Learning Library
+        </Link>
+      </div>
+    );
+  }
+
+  const completedCount = lessons.filter((l) =>
+    progress.completedLessons.includes(makeLessonKey(l.subjectId, l.slug))
+  ).length;
+  const pct = lessons.length ? Math.round((completedCount / lessons.length) * 100) : 0;
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      {/* Breadcrumb */}
+      <nav className="flex items-center gap-2 text-xs text-slate-500">
+        <Link href="/" className="hover:text-[#0B1F3A]">Dashboard</Link>
+        <span>/</span>
+        <Link href="/library" className="hover:text-[#0B1F3A]">Library</Link>
+        <span>/</span>
+        <span className="font-semibold text-[#0B1F3A]">{subject.title}</span>
+      </nav>
+
+      {/* Subject Hero */}
+      <div className="card-surface p-6 sm:p-8">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex items-center gap-3">
+              <div
+                className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+                style={{ backgroundColor: subject.bgTint, color: subject.accentColor }}
+              >
+                <SubjectIcon name={subject.iconName} className="w-6 h-6" />
+              </div>
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
+                  {subject.levelRange}
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-bold text-[#0B1F3A]">
+                  {subject.title}
+                </h1>
+              </div>
+            </div>
+            <p className="text-sm text-slate-600 leading-relaxed">{subject.description}</p>
+            <div className="pt-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                What You Will Master
+              </p>
+              <ul className="space-y-1.5">
+                {subject.outcomes.map((out) => (
+                  <li key={out} className="flex items-start gap-2 text-xs text-slate-700">
+                    <IconCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{out}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="lg:w-64 p-5 rounded-2xl bg-slate-50 border border-slate-200 shrink-0">
+            <p className="text-xs font-semibold text-slate-500">Subject Progress</p>
+            <p className="text-3xl font-bold text-[#0B1F3A] mt-1">{pct}%</p>
+            <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden mt-3">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{ width: `${pct}%`, backgroundColor: subject.accentColor }}
+              />
+            </div>
+            <p className="text-xs text-slate-600 mt-2.5">
+              {completedCount} of {lessons.length} topics completed
+            </p>
+            <Link
+              href={`/interviews?subject=${subject.id}`}
+              className="mt-4 inline-flex items-center justify-center w-full px-3.5 py-2 rounded-xl text-xs font-bold bg-violet-600 text-white hover:bg-violet-700 transition-colors"
+            >
+              {subject.shortTitle} Interview Questions →
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Level Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-bold text-[#0B1F3A]">
+          Topics in This Subject ({filtered.length})
+        </h2>
+        <div className="inline-flex bg-white border border-slate-200 p-1 rounded-xl">
+          {(["All", "Beginner", "Intermediate", "Advanced"] as const).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => setLevelFilter(lvl)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                levelFilter === lvl
+                  ? "bg-[#0B1F3A] text-white"
+                  : "text-slate-600 hover:text-[#0B1F3A]"
+              }`}
+            >
+              {lvl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Ordered Topics */}
+      <div className="space-y-3">
+        {filtered.map((lesson, idx) => {
+          const key = makeLessonKey(lesson.subjectId, lesson.slug);
+          const isDone = progress.completedLessons.includes(key);
+          const quiz = progress.quizScores[key];
+
+          return (
+            <Link
+              key={lesson.id}
+              href={`/library/${lesson.subjectId}/${lesson.slug}`}
+              className="card-surface card-surface-hover p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="flex items-start gap-4 min-w-0">
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 ${
+                    isDone
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-slate-100 text-[#0B1F3A]"
+                  }`}
+                >
+                  {isDone ? <IconCheck className="w-4 h-4" /> : idx + 1}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-bold text-[#0B1F3A]">{lesson.title}</h3>
+                    <LevelBadge level={lesson.level} />
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">
+                    {lesson.simpleIntro}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                {quiz && (
+                  <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full">
+                    Quiz: {quiz.score}/{quiz.total}
+                  </span>
+                )}
+                <span className="text-xs text-slate-500">{lesson.estimatedMinutes} min</span>
+                <span
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
+                    isDone
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      : "bg-[#0B1F3A] text-white"
+                  }`}
+                >
+                  {isDone ? "Review" : "Learn"}
+                </span>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function SubjectPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="card-surface p-8 text-center text-sm text-slate-500">
+          Loading subject...
+        </div>
+      }
+    >
+      <SubjectPageContent />
+    </Suspense>
+  );
+}

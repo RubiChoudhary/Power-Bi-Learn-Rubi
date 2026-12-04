@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 250" fill="none">
+  <rect width="800" height="250" rx="20" fill="#F8FAFC"/>
+  <text x="32" y="36" fill="#0B1F3A" font-family="sans-serif" font-size="16" font-weight="700">Data Cleaning: Messy Raw Export vs Ready-to-Analyse Table</text>
+  <text x="32" y="56" fill="#64748B" font-family="sans-serif" font-size="12">Fix duplicates, extra spaces, currency symbols, and inconsistent dates before charting</text>
+
+  <!-- Before Box -->
+  <rect x="32" y="78" width="335" height="146" rx="14" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1.5"/>
+  <text x="48" y="102" fill="#BE123C" font-family="sans-serif" font-size="12" font-weight="700">BEFORE (Messy Raw CSV)</text>
+  <rect x="48" y="114" width="303" height="26" rx="6" fill="#FFE4E6"/>
+  <text x="58" y="131" fill="#881337" font-family="monospace" font-size="11">101 | " austin " | $45.00 | 05/01/26</text>
+  <rect x="48" y="146" width="303" height="26" rx="6" fill="#FFE4E6"/>
+  <text x="58" y="163" fill="#881337" font-family="monospace" font-size="11">101 | " austin " | $45.00 | (Duplicate!)</text>
+  <rect x="48" y="178" width="303" height="26" rx="6" fill="#FFE4E6"/>
+  <text x="58" y="195" fill="#881337" font-family="monospace" font-size="11">102 | AUSTIN     | N/A    | 2026.01.06</text>
+
+  <!-- Arrow -->
+  <circle cx="400" cy="151" r="18" fill="#0B1F3A"/>
+  <path d="M393 151 H407 M402 146 L408 151 L402 156" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- After Box -->
+  <rect x="433" y="78" width="335" height="146" rx="14" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.8"/>
+  <text x="449" y="102" fill="#047857" font-family="sans-serif" font-size="12" font-weight="700">AFTER (Clean &amp; Standardised)</text>
+  <rect x="449" y="114" width="303" height="26" rx="6" fill="#D1FAE5"/>
+  <text x="459" y="131" fill="#064E3B" font-family="monospace" font-size="11">101 | Austin | 45.00 | 2026-01-05</text>
+  <rect x="449" y="146" width="303" height="26" rx="6" fill="#D1FAE5"/>
+  <text x="459" y="163" fill="#064E3B" font-family="monospace" font-size="11">102 | Austin | null  | 2026-01-06</text>
+  <text x="459" y="196" fill="#059669" font-family="sans-serif" font-size="11" font-weight="600">✓ Unique IDs • ✓ Trimmed • ✓ ISO Dates</text>
+</svg>
