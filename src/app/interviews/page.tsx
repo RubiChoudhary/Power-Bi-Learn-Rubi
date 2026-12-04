@@ -1,14 +1,9 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { SUBJECTS } from "@/data/subjects";
-import { ALL_LESSONS } from "@/data/lessons";
-import {
-  ALL_INTERVIEW_ENTRIES,
-  InterviewEntry,
-} from "@/data/interviewQuestions";
+import { useAuth } from "@/context/AuthContext";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import {
@@ -18,6 +13,12 @@ import {
   IconSearch,
 } from "@/components/common/Icons";
 import { DifficultyLevel, InterviewCategory } from "@/utils/types";
+import type {
+  InterviewAttemptDetailDto,
+  InterviewAttemptStartDto,
+  InterviewHubSummaryDto,
+  InterviewQuestionPublicDto,
+} from "@/types/career";
 
 const CATEGORIES: ("All" | InterviewCategory)[] = [
   "All",
@@ -38,123 +39,344 @@ const PAGE_SIZE = 20;
 
 function InterviewsContent() {
   const searchParams = useSearchParams();
-  const initialSubjectParam = searchParams.get("subject");
-  const initialSubject =
-    initialSubjectParam && SUBJECTS.some((s) => s.id === initialSubjectParam)
-      ? initialSubjectParam
-      : "all";
-
+  const initialSubject = searchParams.get("subject") || "all";
+  const { user, refreshSession } = useAuth();
   const { progress, toggleInterviewPracticed } = useLearningProgress();
-  const practicedIds = useMemo(
-    () => progress.practicedInterviews || [],
-    [progress.practicedInterviews]
-  );
+  const practicedIds = progress.practicedInterviews || [];
 
   const [mode, setMode] = useState<"study" | "quiz">("study");
 
-  // Study Bank Filters
-  const [query, setQuery] = useState("");
-  const [selectedSubject, setSelectedSubject] = useState<string>(initialSubject);
-  const [selectedLevel, setSelectedLevel] = useState<"All" | DifficultyLevel>("All");
-  const [selectedCategory, setSelectedCategory] = useState<"All" | InterviewCategory>("All");
-  const [statusFilter, setStatusFilter] = useState<"all" | "practiced" | "unpracticed">("all");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  // Hub metadata & Study Bank state
+  const [hub, setHub] = useState<InterviewHubSummaryDto | null>(null);
+  const [questions, setQuestions] = useState<InterviewQuestionPublicDto[]>([]);
+  const [totalMatching, setTotalMatching] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  // Study Card Toggles
+  // Filters
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [selectedSubject, setSelectedSubject] = useState<string>(initialSubject);
+  const [selectedLevel, setSelectedLevel] = useState<"All" | DifficultyLevel>(
+    "All"
+  );
+  const [selectedCategory, setSelectedCategory] = useState<
+    "All" | InterviewCategory
+  >("All");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "practiced" | "unpracticed"
+  >("all");
+
+  // Card Toggles & inline single quick check state
   const [openIntent, setOpenIntent] = useState<Record<string, boolean>>({});
   const [openAnswer, setOpenAnswer] = useState<Record<string, boolean>>({});
-  const [inlineMcqPick, setInlineMcqPick] = useState<Record<string, number>>({});
+  const [inlinePicked, setInlinePicked] = useState<Record<string, string>>({});
+  const [inlineResult, setInlineResult] = useState<
+    Record<
+      string,
+      {
+        isCorrect: boolean;
+        correctOptionId: string | null;
+        explanation: string;
+      }
+    >
+  >({});
 
-  // Mock Quiz Mode State
+  // Mock Interview Mode State
   const [quizSubject, setQuizSubject] = useState<string>(initialSubject);
   const [quizLevel, setQuizLevel] = useState<"All" | DifficultyLevel>("All");
   const [quizLength, setQuizLength] = useState<number>(10);
-  const [quizSeed, setQuizSeed] = useState<number>(1);
-  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
-  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [mockAttempt, setMockAttempt] =
+    useState<InterviewAttemptStartDto | null>(null);
+  const [mockAnswers, setMockAnswers] = useState<Record<string, string>>({});
+  const [mockResult, setMockResult] =
+    useState<InterviewAttemptDetailDto | null>(null);
+  const [mockBusy, setMockBusy] = useState(false);
+  const [mockError, setMockError] = useState<string | null>(null);
+  const [mockHistory, setMockHistory] = useState<InterviewAttemptDetailDto[]>(
+    []
+  );
 
-  const subjectCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const entry of ALL_INTERVIEW_ENTRIES) {
-      counts[entry.subjectId] = (counts[entry.subjectId] || 0) + 1;
-    }
-    return counts;
-  }, []);
+  // Debounce search
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedQuery(query.trim());
+      setPage(1);
+    }, 220);
+    return () => clearTimeout(t);
+  }, [query]);
 
-  const filteredEntries = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return ALL_INTERVIEW_ENTRIES.filter((entry) => {
-      if (selectedSubject !== "all" && entry.subjectId !== selectedSubject) return false;
-      if (selectedLevel !== "All" && entry.question.difficulty !== selectedLevel) return false;
-      if (selectedCategory !== "All" && entry.question.category !== selectedCategory) return false;
+  // Fetch Hub Summary
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/interviews", { credentials: "include", cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const json = await res.json();
+        return json.success ? (json.data as InterviewHubSummaryDto) : null;
+      })
+      .then((data) => {
+        if (!cancelled && data) setHub(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, practicedIds.length]);
 
-      const isPracticed = practicedIds.includes(entry.question.id);
-      if (statusFilter === "practiced" && !isPracticed) return false;
-      if (statusFilter === "unpracticed" && isPracticed) return false;
+  // Fetch Paginated Questions
+  useEffect(() => {
+    let cancelled = false;
 
-      if (q) {
-        return (
-          entry.question.question.toLowerCase().includes(q) ||
-          entry.lessonTitle.toLowerCase().includes(q) ||
-          entry.subjectTitle.toLowerCase().includes(q) ||
-          entry.question.sampleAnswer.toLowerCase().includes(q) ||
-          entry.question.keyPoints.some((kp) => kp.toLowerCase().includes(q))
-        );
-      }
-      return true;
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(PAGE_SIZE),
     });
+    if (debouncedQuery) params.set("search", debouncedQuery);
+    if (selectedSubject !== "all") params.set("subject", selectedSubject);
+    if (selectedLevel !== "All") params.set("difficulty", selectedLevel);
+    if (selectedCategory !== "All") params.set("category", selectedCategory);
+    if (statusFilter !== "all") params.set("status", statusFilter);
+
+    fetch(`/api/interviews/questions?${params.toString()}`, {
+      credentials: "include",
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        const json = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !json.success) {
+          setError(
+            json?.error?.message || "Failed to load interview questions."
+          );
+          return;
+        }
+        const items = json.data as InterviewQuestionPublicDto[];
+        setQuestions((prev) => (page === 1 ? items : [...prev, ...items]));
+        setTotalMatching(json?.meta?.total ?? items.length);
+        setError(null);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Network error while loading interview questions.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [
-    query,
+    page,
+    debouncedQuery,
     selectedSubject,
     selectedLevel,
     selectedCategory,
     statusFilter,
-    practicedIds,
+    reloadTick,
   ]);
 
-  const visibleEntries = useMemo(
-    () => filteredEntries.slice(0, visibleCount),
-    [filteredEntries, visibleCount]
-  );
+  // Load Mock Interview History when entering mock mode & signed in
+  useEffect(() => {
+    if (mode !== "quiz" || !user) return;
+    let cancelled = false;
 
-  // Mock Interview Quiz Pool (deterministic shuffle by quizSeed)
-  const mockQuizPool = useMemo(() => {
-    return ALL_INTERVIEW_ENTRIES.filter((entry) => {
-      if (!entry.question.quickCheck) return false;
-      if (quizSubject !== "all" && entry.subjectId !== quizSubject) return false;
-      if (quizLevel !== "All" && entry.question.difficulty !== quizLevel) return false;
-      return true;
-    });
-  }, [quizSubject, quizLevel]);
+    fetch("/api/interviews/history?mode=MOCK_QUIZ&limit=10", {
+      credentials: "include",
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        if (res.status === 401) {
+          await refreshSession();
+          return;
+        }
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!cancelled && json.success && json.data?.attempts) {
+          setMockHistory(json.data.attempts as InterviewAttemptDetailDto[]);
+        }
+      })
+      .catch(() => {});
 
-  const mockQuizQuestions: InterviewEntry[] = useMemo(() => {
-    const copy = [...mockQuizPool];
-    // Deterministic seeded shuffle
-    let seed = quizSeed * 9301 + 49297;
-    for (let i = copy.length - 1; i > 0; i--) {
-      seed = (seed * 9301 + 49297) % 233280;
-      const j = Math.floor((seed / 233280) * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, user, refreshSession]);
+
+  const handleInlineQuickCheck = async (
+    iq: InterviewQuestionPublicDto,
+    optionId: string
+  ) => {
+    if (!user || inlineResult[iq.id]) return;
+    setInlinePicked((prev) => ({ ...prev, [iq.id]: optionId }));
+
+    try {
+      const startRes = await fetch("/api/interviews/mcq-attempts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          mode: "LESSON_QUICK_CHECK",
+          questionIds: [iq.id],
+          count: 1,
+        }),
+      });
+      if (!startRes.ok) return;
+      const startJson = await startRes.json();
+      if (!startJson.success) return;
+
+      const attempt = startJson.data as InterviewAttemptStartDto;
+      const submitRes = await fetch(
+        `/api/interviews/mcq-attempts/${encodeURIComponent(attempt.id)}/submit`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            answers: [{ questionId: iq.id, selectedOptionId: optionId }],
+          }),
+        }
+      );
+      if (!submitRes.ok) return;
+      const submitJson = await submitRes.json();
+      const review = (submitJson.data as InterviewAttemptDetailDto)
+        .responses?.[0];
+      if (review) {
+        setInlineResult((prev) => ({
+          ...prev,
+          [iq.id]: {
+            isCorrect: review.isCorrect,
+            correctOptionId: review.correctOptionId,
+            explanation: review.explanation,
+          },
+        }));
+      }
+    } catch {
+      // Ignore transient error
     }
-    return copy.slice(0, Math.min(quizLength, copy.length));
-  }, [mockQuizPool, quizLength, quizSeed]);
-
-  const startNewMockQuiz = () => {
-    setQuizSeed((s) => s + 1);
-    setQuizAnswers({});
-    setQuizSubmitted(false);
   };
 
-  const mockScore = mockQuizQuestions.reduce((acc, item) => {
-    if (!item.question.quickCheck) return acc;
-    return quizAnswers[item.question.id] === item.question.quickCheck.correctIndex
-      ? acc + 1
-      : acc;
-  }, 0);
+  const startNewMockQuiz = async () => {
+    if (!user || mockBusy) return;
+    setMockBusy(true);
+    setMockError(null);
+    setMockResult(null);
+    setMockAnswers({});
 
-  const totalPracticed = practicedIds.filter((id) =>
-    ALL_INTERVIEW_ENTRIES.some((e) => e.question.id === id)
-  ).length;
+    try {
+      const res = await fetch("/api/interviews/mock-attempts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          mode: "MOCK_QUIZ",
+          ...(quizSubject !== "all" ? { subjectSlug: quizSubject } : {}),
+          ...(quizLevel !== "All" ? { difficulty: quizLevel } : {}),
+          count: quizLength,
+        }),
+      });
+
+      if (res.status === 401) {
+        await refreshSession();
+        setMockError("Your session expired. Please sign in again.");
+        return;
+      }
+
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setMockError(
+          json?.error?.message || "No matching MCQ questions found."
+        );
+        setMockAttempt(null);
+        return;
+      }
+
+      setMockAttempt(json.data as InterviewAttemptStartDto);
+    } catch {
+      setMockError("Network error while starting mock interview.");
+    } finally {
+      setMockBusy(false);
+    }
+  };
+
+  const handleSelectMockOption = (questionId: string, optionId: string) => {
+    if (mockResult || !mockAttempt) return;
+    setMockAnswers((prev) => ({ ...prev, [questionId]: optionId }));
+
+    // Best-effort incremental save
+    void fetch(
+      `/api/interviews/mock-attempts/${encodeURIComponent(mockAttempt.id)}/responses`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          responses: [{ questionId, selectedOptionId: optionId }],
+        }),
+      }
+    ).catch(() => {});
+  };
+
+  const handleSubmitMockQuiz = async () => {
+    if (!mockAttempt || !user || mockBusy) return;
+    setMockBusy(true);
+    setMockError(null);
+
+    try {
+      const res = await fetch(
+        `/api/interviews/mock-attempts/${encodeURIComponent(mockAttempt.id)}/submit`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            answers: mockAttempt.questions.map((q) => ({
+              questionId: q.id,
+              selectedOptionId: mockAnswers[q.id] ?? null,
+            })),
+          }),
+        }
+      );
+
+      if (res.status === 401) {
+        await refreshSession();
+        setMockError("Your session expired. Please sign in again.");
+        return;
+      }
+
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setMockError(json?.error?.message || "Unable to grade mock interview.");
+        return;
+      }
+
+      const detail = json.data as InterviewAttemptDetailDto;
+      setMockResult(detail);
+      setMockHistory((prev) => [detail, ...prev.filter((p) => p.id !== detail.id)]);
+    } catch {
+      setMockError("Network error while submitting mock interview.");
+    } finally {
+      setMockBusy(false);
+    }
+  };
+
+  const totalQuestionsCount = hub?.totalQuestions ?? totalMatching;
+  const totalQuickChecksCount = hub?.totalQuickChecks ?? 0;
+  const totalPracticed = user
+    ? hub?.practicedCount ?? practicedIds.length
+    : practicedIds.length;
+
+  const mockReviewByQid = new Map(
+    (mockResult?.responses ?? []).map((r) => [r.questionId, r])
+  );
 
   return (
     <div className="space-y-6 animate-fade-in pb-10">
@@ -169,16 +391,16 @@ function InterviewsContent() {
             Data Analyst Interview Prep
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            {ALL_INTERVIEW_ENTRIES.length} curated interview questions covering all{" "}
-            {SUBJECTS.length} subjects and {ALL_LESSONS.length} lessons—with model answers and mock quizzes.
+            {totalQuestionsCount} curated interview questions covering{" "}
+            {hub?.subjects.length ?? 10} subjects—with model answers and mock quizzes.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <div className="px-4 py-2.5 rounded-xl bg-[#0B1F3A] text-white text-xs font-semibold">
             Practised:{" "}
-            <span className="text-emerald-400 font-bold">{totalPracticed}</span> /{" "}
-            {ALL_INTERVIEW_ENTRIES.length}
+            <span className="text-emerald-400 font-bold">{totalPracticed}</span>{" "}
+            / {totalQuestionsCount}
           </div>
         </div>
       </div>
@@ -194,7 +416,7 @@ function InterviewsContent() {
               : "text-slate-600 hover:text-[#0B1F3A]"
           }`}
         >
-          Interview Q&amp;A Bank ({ALL_INTERVIEW_ENTRIES.length})
+          Interview Q&amp;A Bank ({totalQuestionsCount})
         </button>
         <button
           type="button"
@@ -205,7 +427,7 @@ function InterviewsContent() {
               : "text-slate-600 hover:text-[#0B1F3A]"
           }`}
         >
-          Mock Interview Quiz ({mockQuizPool.length} MCQs)
+          Mock Interview Quiz ({totalQuickChecksCount} MCQs)
         </button>
       </div>
 
@@ -219,10 +441,7 @@ function InterviewsContent() {
                 <input
                   type="text"
                   value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setVisibleCount(PAGE_SIZE);
-                  }}
+                  onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search interview questions or keywords..."
                   className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none"
                 />
@@ -231,39 +450,43 @@ function InterviewsContent() {
               <select
                 value={selectedSubject}
                 onChange={(e) => {
+                  setLoading(true);
                   setSelectedSubject(e.target.value);
-                  setVisibleCount(PAGE_SIZE);
+                  setPage(1);
                 }}
                 className="px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none"
               >
                 <option value="all">
-                  All {SUBJECTS.length} Subjects ({ALL_INTERVIEW_ENTRIES.length})
+                  All Subjects ({totalQuestionsCount})
                 </option>
-                {SUBJECTS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title} ({subjectCounts[s.id] || 0})
+                {(hub?.subjects ?? []).map((s) => (
+                  <option key={s.subjectId} value={s.slug}>
+                    {s.title} ({s.totalQuestions})
                   </option>
                 ))}
               </select>
 
               <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-                {(["All", "Beginner", "Intermediate", "Advanced"] as const).map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => {
-                      setSelectedLevel(lvl);
-                      setVisibleCount(PAGE_SIZE);
-                    }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all ${
-                      selectedLevel === lvl
-                        ? "bg-white text-[#0B1F3A] shadow-xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
+                {(["All", "Beginner", "Intermediate", "Advanced"] as const).map(
+                  (lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => {
+                        setLoading(true);
+                        setSelectedLevel(lvl);
+                        setPage(1);
+                      }}
+                      className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all ${
+                        selectedLevel === lvl
+                          ? "bg-white text-[#0B1F3A] shadow-xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  )
+                )}
               </div>
             </div>
 
@@ -274,8 +497,9 @@ function InterviewsContent() {
                     key={cat}
                     type="button"
                     onClick={() => {
+                      setLoading(true);
                       setSelectedCategory(cat);
-                      setVisibleCount(PAGE_SIZE);
+                      setPage(1);
                     }}
                     className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                       selectedCategory === cat
@@ -300,8 +524,9 @@ function InterviewsContent() {
                     key={tab.id}
                     type="button"
                     onClick={() => {
+                      setLoading(true);
                       setStatusFilter(tab.id);
-                      setVisibleCount(PAGE_SIZE);
+                      setPage(1);
                     }}
                     className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                       statusFilter === tab.id
@@ -313,14 +538,35 @@ function InterviewsContent() {
                   </button>
                 ))}
                 <span className="text-xs text-slate-500 font-medium ml-1">
-                  {filteredEntries.length} questions
+                  {totalMatching} questions
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Question Cards */}
-          {visibleEntries.length === 0 ? (
+          {error && (
+            <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-xs text-rose-800 flex items-center justify-between gap-3">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  setReloadTick((t) => t + 1);
+                }}
+                className="px-3 py-1 rounded-lg bg-[#0B1F3A] text-white font-semibold"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="space-y-4 animate-pulse">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="card-surface p-6 h-40 bg-slate-100/70" />
+              ))}
+            </div>
+          ) : questions.length === 0 ? (
             <div className="card-surface p-8 text-center space-y-2">
               <p className="text-base font-bold text-[#0B1F3A]">
                 No interview questions match your current filters
@@ -329,10 +575,12 @@ function InterviewsContent() {
                 type="button"
                 onClick={() => {
                   setQuery("");
+                  setDebouncedQuery("");
                   setSelectedSubject("all");
                   setSelectedLevel("All");
                   setSelectedCategory("All");
                   setStatusFilter("all");
+                  setPage(1);
                 }}
                 className="text-xs font-semibold text-emerald-600 hover:underline"
               >
@@ -341,12 +589,14 @@ function InterviewsContent() {
             </div>
           ) : (
             <div className="space-y-4">
-              {visibleEntries.map((entry) => {
-                const iq = entry.question;
-                const isPracticed = practicedIds.includes(iq.id);
+              {questions.map((iq) => {
+                const isPracticed = Boolean(
+                  iq.practiced || practicedIds.includes(iq.slug)
+                );
                 const intentVisible = Boolean(openIntent[iq.id]);
                 const answerVisible = Boolean(openAnswer[iq.id]);
-                const pickedOpt = inlineMcqPick[iq.id];
+                const pickedOptId = inlinePicked[iq.id];
+                const qcReview = inlineResult[iq.id];
 
                 return (
                   <div
@@ -360,11 +610,11 @@ function InterviewsContent() {
                         <span
                           className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
                           style={{
-                            backgroundColor: entry.subjectBgTint,
-                            color: entry.subjectAccent,
+                            backgroundColor: iq.subjectBgTint,
+                            color: iq.subjectAccentColor,
                           }}
                         >
-                          {entry.subjectShortTitle}
+                          {iq.subjectShortTitle}
                         </span>
                         <span
                           className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
@@ -378,7 +628,7 @@ function InterviewsContent() {
 
                       <button
                         type="button"
-                        onClick={() => toggleInterviewPracticed(iq.id)}
+                        onClick={() => toggleInterviewPracticed(iq.slug)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold border transition-colors ${
                           isPracticed
                             ? "bg-emerald-600 border-emerald-600 text-white"
@@ -386,7 +636,9 @@ function InterviewsContent() {
                         }`}
                       >
                         <IconCheck className="w-3.5 h-3.5" />
-                        <span>{isPracticed ? "Practised" : "Mark Practised"}</span>
+                        <span>
+                          {isPracticed ? "Practised" : "Mark Practised"}
+                        </span>
                       </button>
                     </div>
 
@@ -396,10 +648,10 @@ function InterviewsContent() {
 
                     <div className="mt-2">
                       <Link
-                        href={`/library/${entry.subjectId}/${entry.slug}#interview`}
+                        href={`/library/${iq.subjectSlug}/${iq.lessonSlug}#interview`}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
                       >
-                        <span>Lesson: {entry.lessonTitle}</span>
+                        <span>Lesson: {iq.lessonTitle}</span>
                         <IconArrowRight className="w-3 h-3" />
                       </Link>
                     </div>
@@ -408,20 +660,30 @@ function InterviewsContent() {
                       <button
                         type="button"
                         onClick={() =>
-                          setOpenIntent((prev) => ({ ...prev, [iq.id]: !prev[iq.id] }))
+                          setOpenIntent((prev) => ({
+                            ...prev,
+                            [iq.id]: !prev[iq.id],
+                          }))
                         }
                         className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50"
                       >
-                        {intentVisible ? "Hide Interviewer Intent" : "What Interviewers Look For"}
+                        {intentVisible
+                          ? "Hide Interviewer Intent"
+                          : "What Interviewers Look For"}
                       </button>
                       <button
                         type="button"
                         onClick={() =>
-                          setOpenAnswer((prev) => ({ ...prev, [iq.id]: !prev[iq.id] }))
+                          setOpenAnswer((prev) => ({
+                            ...prev,
+                            [iq.id]: !prev[iq.id],
+                          }))
                         }
                         className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#0B1F3A] text-white hover:bg-[#132B4C]"
                       >
-                        {answerVisible ? "Hide Model Answer" : "Reveal Model Answer"}
+                        {answerVisible
+                          ? "Hide Model Answer"
+                          : "Reveal Model Answer"}
                       </button>
                     </div>
 
@@ -482,12 +744,13 @@ function InterviewsContent() {
                               {iq.quickCheck.prompt}
                             </p>
                             <div className="space-y-1.5">
-                              {iq.quickCheck.options.map((opt, oIdx) => {
-                                const picked = pickedOpt === oIdx;
-                                const right = oIdx === iq.quickCheck!.correctIndex;
+                              {iq.quickCheck.options.map((opt) => {
+                                const picked = pickedOptId === opt.id;
+                                const right =
+                                  qcReview?.correctOptionId === opt.id;
                                 let cls =
                                   "bg-white border-slate-200 text-slate-700 hover:bg-slate-100";
-                                if (pickedOpt !== undefined) {
+                                if (qcReview) {
                                   if (right) {
                                     cls =
                                       "bg-emerald-50 border-emerald-500 text-emerald-900 font-medium";
@@ -498,28 +761,36 @@ function InterviewsContent() {
                                 }
                                 return (
                                   <button
-                                    key={oIdx}
+                                    key={opt.id}
                                     type="button"
+                                    disabled={!user || Boolean(qcReview)}
                                     onClick={() =>
-                                      setInlineMcqPick((prev) => ({
-                                        ...prev,
-                                        [iq.id]: oIdx,
-                                      }))
+                                      void handleInlineQuickCheck(iq, opt.id)
                                     }
-                                    className={`w-full text-left px-3 py-2 rounded-lg border text-xs transition-all flex items-center justify-between gap-2 ${cls}`}
+                                    className={`w-full text-left px-3 py-2 rounded-lg border text-xs transition-all flex items-center justify-between gap-2 disabled:cursor-default ${cls}`}
                                   >
-                                    <span>{opt}</span>
-                                    {pickedOpt !== undefined && right && (
+                                    <span>{opt.label}</span>
+                                    {qcReview && right && (
                                       <IconCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                     )}
                                   </button>
                                 );
                               })}
                             </div>
-                            {pickedOpt !== undefined && (
+                            {!user && (
+                              <Link
+                                href="/login?next=/interviews"
+                                className="inline-block text-[11px] font-semibold text-emerald-700 hover:underline"
+                              >
+                                Sign in to check &amp; save your MCQ answer →
+                              </Link>
+                            )}
+                            {qcReview && (
                               <p className="text-xs text-slate-600 bg-white border border-slate-200 rounded-lg p-2.5">
-                                <strong className="text-[#0B1F3A]">Why: </strong>
-                                {iq.quickCheck.explanation}
+                                <strong className="text-[#0B1F3A]">
+                                  Why:{" "}
+                                </strong>
+                                {qcReview.explanation}
                               </p>
                             )}
                           </div>
@@ -530,14 +801,20 @@ function InterviewsContent() {
                 );
               })}
 
-              {visibleCount < filteredEntries.length && (
+              {questions.length < totalMatching && (
                 <div className="flex justify-center pt-2">
                   <button
                     type="button"
-                    onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                    className="px-6 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-[#0B1F3A] hover:bg-slate-50 shadow-xs"
+                    disabled={loadingMore}
+                    onClick={() => {
+                      setLoadingMore(true);
+                      setPage((p) => p + 1);
+                    }}
+                    className="px-6 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-[#0B1F3A] hover:bg-slate-50 shadow-xs disabled:opacity-50"
                   >
-                    Load More ({filteredEntries.length - visibleCount} remaining)
+                    {loadingMore
+                      ? "Loading..."
+                      : `Load More (${totalMatching - questions.length} remaining)`}
                   </button>
                 </div>
               )}
@@ -554,31 +831,41 @@ function InterviewsContent() {
                   Timed-Style Mock Interview Screen
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Configure a custom multiple-choice interview round from our topic question bank.
+                  Configure a custom randomized multiple-choice round scored on the server.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={startNewMockQuiz}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-violet-600 text-white hover:bg-violet-700 transition-colors self-start md:self-auto"
-              >
-                Shuffle New Question Set
-              </button>
+              {user ? (
+                <button
+                  type="button"
+                  disabled={mockBusy}
+                  onClick={() => void startNewMockQuiz()}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-violet-600 text-white hover:bg-violet-700 transition-colors self-start md:self-auto disabled:opacity-50"
+                >
+                  {mockBusy
+                    ? "Starting Round..."
+                    : mockAttempt
+                    ? "Shuffle New Question Set"
+                    : "Start Mock Interview"}
+                </button>
+              ) : (
+                <Link
+                  href="/login?next=/interviews"
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0B1F3A] text-white hover:bg-[#132B4C] self-start"
+                >
+                  Sign In for Mock Interview
+                </Link>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <select
                 value={quizSubject}
-                onChange={(e) => {
-                  setQuizSubject(e.target.value);
-                  setQuizAnswers({});
-                  setQuizSubmitted(false);
-                }}
+                onChange={(e) => setQuizSubject(e.target.value)}
                 className="px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none"
               >
-                <option value="all">All 10 Subjects</option>
-                {SUBJECTS.map((s) => (
-                  <option key={s.id} value={s.id}>
+                <option value="all">All Subjects</option>
+                {(hub?.subjects ?? []).map((s) => (
+                  <option key={s.subjectId} value={s.slug}>
                     {s.title}
                   </option>
                 ))}
@@ -586,11 +873,9 @@ function InterviewsContent() {
 
               <select
                 value={quizLevel}
-                onChange={(e) => {
-                  setQuizLevel(e.target.value as "All" | DifficultyLevel);
-                  setQuizAnswers({});
-                  setQuizSubmitted(false);
-                }}
+                onChange={(e) =>
+                  setQuizLevel(e.target.value as "All" | DifficultyLevel)
+                }
                 className="px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none"
               >
                 <option value="All">All Difficulty Levels</option>
@@ -601,11 +886,7 @@ function InterviewsContent() {
 
               <select
                 value={quizLength}
-                onChange={(e) => {
-                  setQuizLength(Number(e.target.value));
-                  setQuizAnswers({});
-                  setQuizSubmitted(false);
-                }}
+                onChange={(e) => setQuizLength(Number(e.target.value))}
                 className="px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none"
               >
                 <option value={5}>5 Questions (Quick Round)</option>
@@ -615,18 +896,21 @@ function InterviewsContent() {
             </div>
           </div>
 
-          {mockQuizQuestions.length === 0 ? (
-            <div className="card-surface p-8 text-center text-sm text-slate-600">
-              No quick-check questions match this filter. Try selecting &ldquo;All Difficulty Levels&rdquo;.
+          {mockError && (
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+              {mockError}
             </div>
-          ) : (
+          )}
+
+          {mockAttempt && (
             <div className="card-surface p-5 sm:p-6 space-y-6">
-              {mockQuizQuestions.map((entry, idx) => {
-                const qc = entry.question.quickCheck!;
-                const picked = quizAnswers[entry.question.id];
+              {mockAttempt.questions.map((q, idx) => {
+                const picked = mockAnswers[q.id];
+                const review = mockReviewByQid.get(q.id);
+
                 return (
                   <div
-                    key={entry.question.id}
+                    key={q.id}
                     className="pb-5 border-b border-slate-100 last:border-b-0 last:pb-0 space-y-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -634,33 +918,33 @@ function InterviewsContent() {
                         <span
                           className="text-[11px] font-bold px-2.5 py-0.5 rounded-full"
                           style={{
-                            backgroundColor: entry.subjectBgTint,
-                            color: entry.subjectAccent,
+                            backgroundColor: q.subjectBgTint,
+                            color: q.subjectAccentColor,
                           }}
                         >
-                          {entry.subjectShortTitle}
+                          {q.subjectShortTitle}
                         </span>
-                        <LevelBadge level={entry.question.difficulty} />
+                        <LevelBadge level={q.difficulty} />
                       </div>
                       <Link
-                        href={`/library/${entry.subjectId}/${entry.slug}#interview`}
+                        href={`/library/${q.subjectSlug}/${q.lessonSlug}#interview`}
                         className="text-xs font-semibold text-emerald-700 hover:underline"
                       >
-                        {entry.lessonTitle} →
+                        {q.lessonTitle} →
                       </Link>
                     </div>
 
                     <p className="text-sm sm:text-base font-bold text-[#0B1F3A]">
-                      {idx + 1}. {qc.prompt}
+                      {idx + 1}. {q.prompt}
                     </p>
 
                     <div className="space-y-2">
-                      {qc.options.map((opt, oIdx) => {
-                        const isPicked = picked === oIdx;
-                        const isRight = oIdx === qc.correctIndex;
+                      {q.options.map((opt) => {
+                        const isPicked = picked === opt.id;
+                        const isRight = review?.correctOptionId === opt.id;
                         let cls =
                           "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100";
-                        if (quizSubmitted) {
+                        if (mockResult && review) {
                           if (isRight) {
                             cls =
                               "bg-emerald-50 border-emerald-500 text-emerald-900 font-medium";
@@ -674,19 +958,14 @@ function InterviewsContent() {
 
                         return (
                           <button
-                            key={oIdx}
+                            key={opt.id}
                             type="button"
-                            onClick={() => {
-                              if (quizSubmitted) return;
-                              setQuizAnswers((prev) => ({
-                                ...prev,
-                                [entry.question.id]: oIdx,
-                              }));
-                            }}
-                            className={`w-full text-left px-4 py-2.5 rounded-xl border text-sm transition-all flex items-center justify-between gap-2 ${cls}`}
+                            disabled={Boolean(mockResult || mockBusy)}
+                            onClick={() => handleSelectMockOption(q.id, opt.id)}
+                            className={`w-full text-left px-4 py-2.5 rounded-xl border text-sm transition-all flex items-center justify-between gap-2 disabled:cursor-default ${cls}`}
                           >
-                            <span>{opt}</span>
-                            {quizSubmitted && isRight && (
+                            <span>{opt.label}</span>
+                            {mockResult && isRight && (
                               <IconCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                             )}
                           </button>
@@ -694,10 +973,10 @@ function InterviewsContent() {
                       })}
                     </div>
 
-                    {quizSubmitted && (
+                    {mockResult && review && (
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
                         <strong className="text-[#0B1F3A]">Explanation: </strong>
-                        {qc.explanation}
+                        {review.explanation}
                       </div>
                     )}
                   </div>
@@ -705,25 +984,31 @@ function InterviewsContent() {
               })}
 
               <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                {!quizSubmitted ? (
+                {!mockResult ? (
                   <button
                     type="button"
-                    disabled={Object.keys(quizAnswers).length < mockQuizQuestions.length}
-                    onClick={() => setQuizSubmitted(true)}
+                    disabled={
+                      mockBusy ||
+                      Object.keys(mockAnswers).length <
+                        mockAttempt.questions.length
+                    }
+                    onClick={() => void handleSubmitMockQuiz()}
                     className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                   >
-                    Submit Mock Interview ({Object.keys(quizAnswers).length}/
-                    {mockQuizQuestions.length})
+                    {mockBusy
+                      ? "Grading..."
+                      : `Submit Mock Interview (${Object.keys(mockAnswers).length}/${mockAttempt.questions.length})`}
                   </button>
                 ) : (
                   <div className="flex flex-wrap items-center gap-4">
                     <span className="text-base font-bold text-[#0B1F3A]">
-                      Mock Score: {mockScore} / {mockQuizQuestions.length} (
-                      {Math.round((mockScore / mockQuizQuestions.length) * 100)}%)
+                      Mock Score: {mockResult.score} / {mockResult.total} (
+                      {mockResult.percentage}%)
                     </span>
                     <button
                       type="button"
-                      onClick={startNewMockQuiz}
+                      disabled={mockBusy}
+                      onClick={() => void startNewMockQuiz()}
                       className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#0B1F3A] text-white hover:bg-[#132B4C]"
                     >
                       Try Another Set
@@ -732,6 +1017,52 @@ function InterviewsContent() {
                 )}
               </div>
             </div>
+          )}
+
+          {user && mockHistory.length > 0 && (
+            <section className="card-surface p-5 sm:p-6 space-y-3">
+              <h3 className="text-base font-bold text-[#0B1F3A]">
+                Recent Mock Interview History
+              </h3>
+              <div className="space-y-2">
+                {mockHistory.map((att) => (
+                  <div
+                    key={att.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 text-xs"
+                  >
+                    <div>
+                      <span className="font-bold text-[#0B1F3A]">
+                        {att.subjectFilter
+                          ? `Subject: ${att.subjectFilter}`
+                          : "Mixed Subjects"}
+                        {att.difficultyFilter
+                          ? ` • ${att.difficultyFilter}`
+                          : ""}
+                      </span>
+                      <span className="text-slate-500 ml-2">
+                        ({att.total} questions)
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {att.status === "SUBMITTED" ? (
+                        <span className="font-bold text-emerald-700">
+                          {att.score}/{att.total} ({att.percentage}%)
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-amber-700">
+                          In Progress
+                        </span>
+                      )}
+                      <span className="text-slate-400">
+                        {new Date(
+                          att.submittedAt || att.startedAt
+                        ).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </div>
       )}

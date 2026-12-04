@@ -57,6 +57,10 @@ export const ActivityTypeSchema = z.enum([
   "BOOKMARK_REMOVED",
   "QUIZ_SUBMITTED",
   "PRACTICE_SUBMITTED",
+  "INTERVIEW_PRACTICED",
+  "INTERVIEW_SUBMITTED",
+  "PROJECT_COMPLETED",
+  "PROJECT_SUBMITTED",
 ]);
 
 export const ActivityQuerySchema = z.object({

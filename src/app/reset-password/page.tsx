@@ -3,6 +3,7 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -17,23 +18,19 @@ function ResetPasswordForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, newPassword, confirmPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error?.message || "Unable to reset password.");
-        return;
-      }
+      await apiClient.post(
+        "/api/auth/reset-password",
+        { token, newPassword, confirmPassword },
+        { skipUnauthorizedHandler: true }
+      );
       setDone(true);
-    } catch {
-      setError("Network error. Please try again.");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to reset password."));
     } finally {
       setSubmitting(false);
     }

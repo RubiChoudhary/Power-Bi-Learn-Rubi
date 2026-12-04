@@ -8,13 +8,21 @@ import React, {
   useState,
 } from "react";
 import { LearnerProgress } from "@/utils/types";
-import { DEFAULT_PROGRESS, progressService } from "@/services/progressService";
+import {
+  DEFAULT_PROGRESS,
+  ServerAssessmentExtras,
+  buildMigrationPayload,
+  mergeServerOverviewState,
+  progressService,
+} from "@/services/progressService";
 import { useAuth } from "@/context/AuthContext";
+import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import type {
   LearnerProgressOverviewDto,
   LessonProgressRecordDto,
   StreakDto,
 } from "@/types/learning";
+import type { UnlockedAchievementNoticeDto } from "@/types/engagement";
 
 interface UpdateReadingPayload {
   readingProgressPct?: number;
@@ -28,11 +36,18 @@ interface LearningContextValue {
   isSyncing: boolean;
   syncError: string | null;
   syncNotice: string | null;
+  migrationFailed: boolean;
   streak: StreakDto | null;
   progressRecordsByKey: Record<string, LessonProgressRecordDto>;
   bookmarkIdByKey: Record<string, string>;
+  achievementToasts: UnlockedAchievementNoticeDto[];
+  engagementRefreshTick: number;
   dismissSyncNotice: () => void;
+  dismissAchievementToast: (achievementId: string) => void;
+  pushUnlockedAchievements: (items?: UnlockedAchievementNoticeDto[]) => void;
+  bumpEngagementRefresh: () => void;
   refreshServerProgress: () => Promise<void>;
+  retryMigration: () => Promise<void>;
   markVisited: (lessonKey: string, lessonId?: string) => void;
   updateReadingProgress: (
     lessonKey: string,
@@ -54,11 +69,18 @@ export const LearningContext = createContext<LearningContextValue>({
   isSyncing: false,
   syncError: null,
   syncNotice: null,
+  migrationFailed: false,
   streak: null,
   progressRecordsByKey: {},
   bookmarkIdByKey: {},
+  achievementToasts: [],
+  engagementRefreshTick: 0,
   dismissSyncNotice: () => {},
+  dismissAchievementToast: () => {},
+  pushUnlockedAchievements: () => {},
+  bumpEngagementRefresh: () => {},
   refreshServerProgress: async () => {},
+  retryMigration: async () => {},
   markVisited: () => {},
   updateReadingProgress: async () => {},
   toggleComplete: () => {},
@@ -85,13 +107,15 @@ function buildServerStateMaps(overview: LearnerProgressOverviewDto) {
 }
 
 export function LearningProvider({ children }: { children: React.ReactNode }) {
-  const { user, isLoading: authLoading, refreshSession } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
 
   const [progress, setProgress] = useState<LearnerProgress>(DEFAULT_PROGRESS);
+  const [ownerKey, setOwnerKey] = useState<string>("__init__");
   const [isHydrated, setIsHydrated] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [migrationFailed, setMigrationFailed] = useState(false);
   const [streak, setStreak] = useState<StreakDto | null>(null);
   const [progressRecordsByKey, setProgressRecordsByKey] = useState<
     Record<string, LessonProgressRecordDto>
@@ -99,11 +123,20 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [bookmarkIdByKey, setBookmarkIdByKey] = useState<
     Record<string, string>
   >({});
+  const [achievementToasts, setAchievementToasts] = useState<
+    UnlockedAchievementNoticeDto[]
+  >([]);
+  const [engagementRefreshTick, setEngagementRefreshTick] = useState(0);
 
-  // Refs to deduplicate concurrent requests
+  // Refs to deduplicate concurrent requests and isolate per-account memory
+  const prevUserIdRef = useRef<string | null>(null);
   const inFlightVisitKeysRef = useRef<Set<string>>(new Set());
   const inFlightCompleteKeysRef = useRef<Set<string>>(new Set());
   const inFlightBookmarkKeysRef = useRef<Set<string>>(new Set());
+  const inFlightProjectSlugsRef = useRef<Set<string>>(new Set());
+  const inFlightInterviewIdsRef = useRef<Set<string>>(new Set());
+  const shownAchievementToastIdsRef = useRef<Set<string>>(new Set());
+  const inAppToastsEnabledRef = useRef(true);
   const progressRef = useRef<LearnerProgress>(progress);
   const bookmarkIdMapRef = useRef<Record<string, string>>(bookmarkIdByKey);
   const recordsMapRef = useRef<Record<string, LessonProgressRecordDto>>(
@@ -122,67 +155,134 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     recordsMapRef.current = progressRecordsByKey;
   }, [progressRecordsByKey]);
 
-  const applyServerOverview = useCallback(
-    (
-      overview: LearnerProgressOverviewDto,
-      extras?: {
-        quizScores?: Record<
-          string,
-          { score: number; total: number; passed: boolean }
-        >;
-        solvedChallenges?: string[];
-      }
-    ) => {
-      const localStored = progressService.load();
-      const { recordsMap, bookmarkMap } = buildServerStateMaps(overview);
-      setProgressRecordsByKey(recordsMap);
-      setBookmarkIdByKey(bookmarkMap);
-      setStreak(overview.streak);
-      setProgress({
-        ...localStored,
-        completedLessons: overview.completedLessons,
-        inProgressLessons: overview.inProgressLessons,
-        savedLessons: overview.savedLessons,
-        recentLessons: overview.recentLessons,
-        lastVisitedKey: overview.lastVisitedKey,
-        ...(extras?.quizScores ? { quizScores: extras.quizScores } : {}),
-        ...(extras?.solvedChallenges
-          ? { solvedChallenges: extras.solvedChallenges }
-          : {}),
+  const clearTransientUserState = useCallback(() => {
+    inFlightVisitKeysRef.current.clear();
+    inFlightCompleteKeysRef.current.clear();
+    inFlightBookmarkKeysRef.current.clear();
+    inFlightProjectSlugsRef.current.clear();
+    inFlightInterviewIdsRef.current.clear();
+    shownAchievementToastIdsRef.current.clear();
+    inAppToastsEnabledRef.current = true;
+    setStreak(null);
+    setProgressRecordsByKey({});
+    setBookmarkIdByKey({});
+    setAchievementToasts([]);
+    setSyncNotice(null);
+    setSyncError(null);
+    setMigrationFailed(false);
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      inAppToastsEnabledRef.current = true;
+      shownAchievementToastIdsRef.current.clear();
+      return;
+    }
+
+    const controller = new AbortController();
+    apiClient
+      .get<{ inAppToasts?: boolean }>("/api/notification-preferences", {
+        signal: controller.signal,
+      })
+      .then((prefs) => {
+        if (
+          !controller.signal.aborted &&
+          typeof prefs?.inAppToasts === "boolean"
+        ) {
+          inAppToastsEnabledRef.current = prefs.inAppToasts;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      controller.abort();
+    };
+  }, [user]);
+
+  const bumpEngagementRefresh = useCallback(() => {
+    setEngagementRefreshTick((t) => t + 1);
+  }, []);
+
+  const pushUnlockedAchievements = useCallback(
+    (items?: UnlockedAchievementNoticeDto[]) => {
+      if (!items || items.length === 0) return;
+      setEngagementRefreshTick((t) => t + 1);
+      if (!inAppToastsEnabledRef.current) return;
+      const fresh = items.filter((item) => {
+        if (shownAchievementToastIdsRef.current.has(item.id)) return false;
+        shownAchievementToastIdsRef.current.add(item.id);
+        return true;
       });
+      if (fresh.length > 0) {
+        setAchievementToasts((prev) => [...prev, ...fresh]);
+      }
     },
     []
   );
 
-  const fetchAssessmentExtras = useCallback(async () => {
-    const quizScores: Record<
-      string,
-      { score: number; total: number; passed: boolean }
-    > = {};
-    let solvedChallenges: string[] | undefined;
+  const dismissAchievementToast = useCallback((achievementId: string) => {
+    setAchievementToasts((prev) => prev.filter((a) => a.id !== achievementId));
+  }, []);
 
-    try {
-      const [quizRes, pracRes] = await Promise.all([
-        fetch("/api/quiz-attempts?limit=50", {
-          credentials: "include",
-          cache: "no-store",
-        }),
-        fetch("/api/practice?limit=50", {
-          credentials: "include",
-          cache: "no-store",
-        }),
-      ]);
+  const applyServerOverview = useCallback(
+    (overview: LearnerProgressOverviewDto, extras?: ServerAssessmentExtras) => {
+      const { recordsMap, bookmarkMap } = buildServerStateMaps(overview);
+      setProgressRecordsByKey(recordsMap);
+      setBookmarkIdByKey(bookmarkMap);
+      setStreak(overview.streak);
+      setProgress(mergeServerOverviewState(overview, extras));
+    },
+    []
+  );
 
-      if (quizRes.ok) {
-        const qJson = await quizRes.json();
-        if (qJson.success && Array.isArray(qJson.data)) {
-          for (const att of qJson.data as {
-            subjectSlug: string;
-            lessonSlug: string;
-            score: number;
-            maxScore: number;
-            passed: boolean;
-          }[]) {
+  const fetchAssessmentExtras = useCallback(
+    async (signal?: AbortSignal): Promise<ServerAssessmentExtras> => {
+      const quizScores: Record<
+        string,
+        { score: number; total: number; passed: boolean }
+      > = {};
+      let solvedChallenges: string[] | undefined;
+      let completedProjects: string[] | undefined;
+      let practicedInterviews: string[] | undefined;
+
+      try {
+        const [quizAttempts, practiceList, myProjects, practicedQuestions] =
+          await Promise.all([
+            apiClient
+              .get<
+                {
+                  subjectSlug: string;
+                  lessonSlug: string;
+                  score: number;
+                  maxScore: number;
+                  passed: boolean;
+                }[]
+              >("/api/quiz-attempts?limit=50", { signal })
+              .catch(() => null),
+            apiClient
+              .get<{ slug: string; solvedByCurrentUser?: boolean }[]>(
+                "/api/practice?limit=50",
+                { signal }
+              )
+              .catch(() => null),
+            apiClient
+              .get<
+                {
+                  slug: string;
+                  userProgress?: { status?: string } | null;
+                }[]
+              >("/api/my-projects", { signal })
+              .catch(() => null),
+            apiClient
+              .get<{ slug: string; practiced?: boolean }[]>(
+                "/api/interviews/questions?status=practiced&limit=50",
+                { signal }
+              )
+              .catch(() => null),
+          ]);
+
+        if (Array.isArray(quizAttempts)) {
+          for (const att of quizAttempts) {
             const k = `${att.subjectSlug}/${att.lessonSlug}`;
             const existing = quizScores[k];
             if (!existing || att.score > existing.score) {
@@ -194,128 +294,91 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             }
           }
         }
-      }
 
-      if (pracRes.ok) {
-        const pJson = await pracRes.json();
-        if (pJson.success && Array.isArray(pJson.data)) {
-          solvedChallenges = (
-            pJson.data as { slug: string; solvedByCurrentUser?: boolean }[]
-          )
+        if (Array.isArray(practiceList)) {
+          solvedChallenges = practiceList
             .filter((c) => c.solvedByCurrentUser)
             .map((c) => c.slug);
         }
-      }
-    } catch {
-      // Non-blocking enrichment
-    }
 
-    return { quizScores, solvedChallenges };
-  }, []);
-
-  const fetchServerOverview = useCallback(async (): Promise<
-    LearnerProgressOverviewDto | null
-  > => {
-    const res = await fetch("/api/progress", {
-      method: "GET",
-      credentials: "include",
-      cache: "no-store",
-    });
-
-    if (res.status === 401) {
-      await refreshSession();
-      return null;
-    }
-
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json?.error?.message || "Failed to load cloud progress.");
-    }
-
-    return json.data as LearnerProgressOverviewDto;
-  }, [refreshSession]);
-
-  const refreshServerProgress = useCallback(async () => {
-    if (!user) return;
-    setIsSyncing(true);
-    setSyncError(null);
-    try {
-      const overview = await fetchServerOverview();
-      if (overview) {
-        applyServerOverview(overview);
-      }
-    } catch (err) {
-      setSyncError(
-        err instanceof Error ? err.message : "Unable to sync progress."
-      );
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [user, fetchServerOverview, applyServerOverview]);
-
-  // Hydrate either from localStorage (guest) or PostgreSQL + one-time safe migration (signed-in)
-  useEffect(() => {
-    if (authLoading) return;
-    let cancelled = false;
-
-    async function hydrate() {
-      if (!user) {
-        const local = progressService.load();
-        if (!cancelled) {
-          setProgress(local);
-          setStreak(null);
-          setProgressRecordsByKey({});
-          setBookmarkIdByKey({});
-          setSyncError(null);
-          setIsHydrated(true);
+        if (Array.isArray(myProjects)) {
+          completedProjects = myProjects
+            .filter((p) => p.userProgress?.status === "COMPLETED")
+            .map((p) => p.slug);
         }
-        return;
+
+        if (Array.isArray(practicedQuestions)) {
+          practicedInterviews = practicedQuestions
+            .filter((q) => q.practiced !== false)
+            .map((q) => q.slug);
+        }
+      } catch {
+        // Non-blocking enrichment
       }
 
-      if (!cancelled) {
-        setIsSyncing(true);
-        setSyncError(null);
-      }
+      return {
+        quizScores,
+        solvedChallenges,
+        completedProjects,
+        practicedInterviews,
+      };
+    },
+    []
+  );
+
+  const fetchServerOverview = useCallback(
+    async (signal?: AbortSignal): Promise<LearnerProgressOverviewDto> => {
+      return apiClient.get<LearnerProgressOverviewDto>("/api/progress", {
+        signal,
+      });
+    },
+    []
+  );
+
+  const syncSignedInAccount = useCallback(
+    async (userId: string, signal?: AbortSignal) => {
+      setIsSyncing(true);
+      setSyncError(null);
+      setMigrationFailed(false);
 
       try {
         const local = progressService.load();
+        const backup = progressService.loadBackup()?.progress;
+        const candidateLocal = progressService.hasMeaningfulLocalProgress(local)
+          ? local
+          : backup && progressService.hasMeaningfulLocalProgress(backup)
+          ? backup
+          : null;
 
-        // Check if browser has un-migrated local progress for this user
-        if (
-          progressService.hasMeaningfulLocalProgress(local) &&
-          !progressService.hasCompletedMigration(user.id)
-        ) {
-          progressService.backupLocalProgress(local);
+        if (candidateLocal && !progressService.hasCompletedMigration(userId)) {
+          progressService.backupLocalProgress(candidateLocal);
 
-          const migrateRes = await fetch("/api/progress/migrate-local", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({
-              completedLessons: local.completedLessons,
-              inProgressLessons: local.inProgressLessons,
-              savedLessons: local.savedLessons,
-              recentLessons: local.recentLessons,
-              lastVisitedKey: local.lastVisitedKey,
-            }),
-          });
+          try {
+            const migrateRes = await apiClient.post<{
+              importedCompleted?: number;
+              importedInProgress?: number;
+              importedBookmarks?: number;
+            }>("/api/progress/migrate-local", buildMigrationPayload(candidateLocal), {
+              signal,
+            });
 
-          if (migrateRes.status === 401) {
-            await refreshSession();
-            return;
-          }
+            // Verify persisted server records before removing temporary local state
+            const [verifiedOverview, extras] = await Promise.all([
+              fetchServerOverview(signal),
+              fetchAssessmentExtras(signal),
+            ]);
 
-          if (migrateRes.ok) {
-            const migrateJson = await migrateRes.json();
-            const verifiedOverview = await fetchServerOverview();
-            if (!cancelled && verifiedOverview) {
-              applyServerOverview(verifiedOverview);
-              progressService.markMigrationVerified(user.id);
-              const d = migrateJson?.data;
+            if (!signal?.aborted) {
+              applyServerOverview(verifiedOverview, extras);
+              progressService.markMigrationVerified(userId);
+              progressService.reset();
+              setMigrationFailed(false);
+              bumpEngagementRefresh();
+
               const importedTotal =
-                (d?.importedCompleted ?? 0) +
-                (d?.importedInProgress ?? 0) +
-                (d?.importedBookmarks ?? 0);
+                (migrateRes?.importedCompleted ?? 0) +
+                (migrateRes?.importedInProgress ?? 0) +
+                (migrateRes?.importedBookmarks ?? 0);
               if (importedTotal > 0) {
                 setSyncNotice(
                   `Synced ${importedTotal} local progress item(s) into your account.`
@@ -323,44 +386,116 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
               }
               return;
             }
+          } catch (migErr) {
+            if (signal?.aborted) return;
+            // Preserve localStorage & backup cleanly on failure so user can retry safely
+            setMigrationFailed(true);
+            setSyncError(
+              `${getApiErrorMessage(
+                migErr,
+                "Could not migrate local progress to your account."
+              )} Your local progress is safely preserved.`
+            );
           }
         }
 
         const [overview, extras] = await Promise.all([
-          fetchServerOverview(),
-          fetchAssessmentExtras(),
+          fetchServerOverview(signal),
+          fetchAssessmentExtras(signal),
         ]);
-        if (!cancelled && overview) {
+        if (!signal?.aborted) {
           applyServerOverview(overview, extras);
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!signal?.aborted) {
           setSyncError(
-            err instanceof Error
-              ? err.message
-              : "Could not sync progress with the server."
+            getApiErrorMessage(err, "Could not sync progress with the server.")
           );
-          setProgress(progressService.load());
         }
       } finally {
-        if (!cancelled) {
+        if (!signal?.aborted) {
           setIsSyncing(false);
           setIsHydrated(true);
         }
       }
+    },
+    [
+      fetchServerOverview,
+      fetchAssessmentExtras,
+      applyServerOverview,
+      bumpEngagementRefresh,
+    ]
+  );
+
+  const refreshServerProgress = useCallback(async () => {
+    if (!user) return;
+    setIsSyncing(true);
+    setSyncError(null);
+    try {
+      const [overview, extras] = await Promise.all([
+        fetchServerOverview(),
+        fetchAssessmentExtras(),
+      ]);
+      applyServerOverview(overview, extras);
+    } catch (err) {
+      setSyncError(getApiErrorMessage(err, "Unable to sync progress."));
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [user, fetchServerOverview, fetchAssessmentExtras, applyServerOverview]);
+
+  const retryMigration = useCallback(async () => {
+    if (!user) return;
+    await syncSignedInAccount(user.id);
+  }, [user, syncSignedInAccount]);
+
+  const activeOwnerKey = user?.id ?? "__guest__";
+
+  // Hydrate either from localStorage (guest) or PostgreSQL + verified migration (signed-in)
+  useEffect(() => {
+    if (authLoading) return;
+
+    const controller = new AbortController();
+
+    async function hydrateForActiveOwner() {
+      // Yield one microtask so transient resets run outside synchronous effect body
+      await Promise.resolve();
+      if (controller.signal.aborted) return;
+
+      const currentUserId = user?.id ?? null;
+      if (prevUserIdRef.current !== currentUserId) {
+        clearTransientUserState();
+        prevUserIdRef.current = currentUserId;
+        if (currentUserId) {
+          setProgress(DEFAULT_PROGRESS);
+        }
+      }
+
+      setOwnerKey(activeOwnerKey);
+
+      if (!user) {
+        const local = progressService.load();
+        if (!controller.signal.aborted) {
+          setProgress(local);
+          setIsHydrated(true);
+        }
+        return;
+      }
+
+      await syncSignedInAccount(user.id, controller.signal);
     }
 
-    void hydrate();
+    void hydrateForActiveOwner();
+
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [
     authLoading,
     user,
-    fetchServerOverview,
-    fetchAssessmentExtras,
-    applyServerOverview,
-    refreshSession,
+    activeOwnerKey,
+    clearTransientUserState,
+    syncSignedInAccount,
   ]);
 
   const updateGuestLocal = useCallback(
@@ -407,7 +542,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Optimistic client update
+      // Optimistic client state only (signed-in persists via API, never guest localStorage)
       setProgress(applyLocalVisit);
 
       const resolvedLessonId =
@@ -420,20 +555,14 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       }
 
       inFlightVisitKeysRef.current.add(resolvedLessonId);
-      fetch(`/api/progress/${encodeURIComponent(resolvedLessonId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({}),
-      })
-        .then(async (res) => {
-          if (res.status === 401) {
-            await refreshSession();
-            return;
-          }
-          const json = await res.json();
-          if (res.ok && json.success && json.data?.record) {
-            const rec = json.data.record as LessonProgressRecordDto;
+      apiClient
+        .post<{ record?: LessonProgressRecordDto }>(
+          `/api/progress/${encodeURIComponent(resolvedLessonId)}`,
+          {}
+        )
+        .then((data) => {
+          if (data?.record) {
+            const rec = data.record;
             setProgressRecordsByKey((prev) => ({
               ...prev,
               [rec.lessonKey]: rec,
@@ -447,7 +576,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           inFlightVisitKeysRef.current.delete(resolvedLessonId);
         });
     },
-    [user, updateGuestLocal, refreshSession]
+    [user, updateGuestLocal]
   );
 
   const updateReadingProgress = useCallback(
@@ -459,37 +588,25 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       if (!user || !lessonId) return;
 
       try {
-        const res = await fetch(
-          `/api/progress/${encodeURIComponent(lessonId)}`,
-          {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({
-              ...payload,
-              clientUpdatedAt: new Date().toISOString(),
-            }),
-          }
-        );
+        const data = await apiClient.patch<{
+          record?: LessonProgressRecordDto;
+        }>(`/api/progress/${encodeURIComponent(lessonId)}`, {
+          ...payload,
+          clientUpdatedAt: new Date().toISOString(),
+        });
 
-        if (res.status === 401) {
-          await refreshSession();
-          return;
-        }
-
-        const json = await res.json();
-        if (res.ok && json.success && json.data?.record) {
-          const rec = json.data.record as LessonProgressRecordDto;
+        if (data?.record) {
+          const rec = data.record;
           setProgressRecordsByKey((prev) => ({
             ...prev,
             [rec.lessonKey]: rec,
           }));
         }
       } catch {
-        // Silent fallback on background reading-progress ping
+        // Non-blocking background reading-progress update
       }
     },
-    [user, refreshSession]
+    [user]
   );
 
   const toggleComplete = useCallback(
@@ -534,56 +651,53 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       inFlightCompleteKeysRef.current.add(resolvedLessonId);
       setSyncError(null);
 
-      fetch(`/api/progress/${encodeURIComponent(resolvedLessonId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ completed: nextCompleted }),
-      })
-        .then(async (res) => {
-          if (res.status === 401) {
-            setProgress(snapshot);
-            setSyncError("Your session expired. Please sign in again.");
-            await refreshSession();
-            return;
-          }
-          const json = await res.json();
-          if (!res.ok || !json.success) {
-            setProgress(snapshot);
-            setSyncError(
-              json?.error?.message || "Failed to save completion status."
-            );
-            return;
-          }
-          const rec = json.data?.record as LessonProgressRecordDto | undefined;
-          if (rec) {
+      apiClient
+        .patch<{
+          record?: LessonProgressRecordDto;
+          newlyUnlockedAchievements?: UnlockedAchievementNoticeDto[];
+        }>(`/api/progress/${encodeURIComponent(resolvedLessonId)}`, {
+          completed: nextCompleted,
+        })
+        .then((data) => {
+          if (data?.record) {
+            const rec = data.record;
             setProgressRecordsByKey((prev) => ({
               ...prev,
               [rec.lessonKey]: rec,
             }));
+          }
+          pushUnlockedAchievements(data?.newlyUnlockedAchievements);
+          if (nextCompleted) {
+            bumpEngagementRefresh();
           }
           setSyncNotice(
             nextCompleted
               ? "Lesson marked complete and saved."
               : "Lesson moved back to in progress."
           );
-          // Refresh streak smoothly after completion
-          void fetch("/api/streak", { credentials: "include" })
-            .then((r) => (r.ok ? r.json() : null))
+          void apiClient
+            .get<StreakDto>("/api/streak")
             .then((s) => {
-              if (s?.success && s.data) setStreak(s.data as StreakDto);
+              if (s) setStreak(s);
             })
             .catch(() => {});
         })
-        .catch(() => {
+        .catch((err) => {
           setProgress(snapshot);
-          setSyncError("Network error while saving completion status.");
+          setSyncError(
+            getApiErrorMessage(err, "Failed to save completion status.")
+          );
         })
         .finally(() => {
           inFlightCompleteKeysRef.current.delete(resolvedLessonId);
         });
     },
-    [user, updateGuestLocal, refreshSession]
+    [
+      user,
+      updateGuestLocal,
+      pushUnlockedAchievements,
+      bumpEngagementRefresh,
+    ]
   );
 
   const toggleSaved = useCallback(
@@ -628,33 +742,23 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       setSyncError(null);
 
       const req = nextSaved
-        ? fetch("/api/bookmarks", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({ lessonId: resolvedLessonId }),
+        ? apiClient.post<{ id?: string }>("/api/bookmarks", {
+            lessonId: resolvedLessonId,
           })
-        : fetch(`/api/bookmarks/${encodeURIComponent(existingBookmarkId)}`, {
-            method: "DELETE",
-            credentials: "include",
-          });
+        : apiClient.delete<unknown>(
+            `/api/bookmarks/${encodeURIComponent(existingBookmarkId)}`
+          );
 
       req
-        .then(async (res) => {
-          if (res.status === 401) {
-            setProgress(snapshot);
-            setSyncError("Your session expired. Please sign in again.");
-            await refreshSession();
-            return;
-          }
-          const json = await res.json();
-          if (!res.ok || !json.success) {
-            setProgress(snapshot);
-            setSyncError(json?.error?.message || "Failed to update bookmark.");
-            return;
-          }
-          if (nextSaved && json.data?.id) {
-            const newId = json.data.id as string;
+        .then((data) => {
+          if (
+            nextSaved &&
+            data &&
+            typeof data === "object" &&
+            "id" in data &&
+            typeof data.id === "string"
+          ) {
+            const newId = data.id;
             setBookmarkIdByKey((prev) => ({ ...prev, [lessonKey]: newId }));
             setSyncNotice("Added to bookmarks.");
           } else {
@@ -666,21 +770,22 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             setSyncNotice("Removed from bookmarks.");
           }
         })
-        .catch(() => {
+        .catch((err) => {
           setProgress(snapshot);
-          setSyncError("Network error while updating bookmark.");
+          setSyncError(getApiErrorMessage(err, "Failed to update bookmark."));
         })
         .finally(() => {
           inFlightBookmarkKeysRef.current.delete(lessonKey);
         });
     },
-    [user, updateGuestLocal, refreshSession, refreshServerProgress]
+    [user, updateGuestLocal, refreshServerProgress]
   );
 
-  // Kept locally in Phase 5 until Phase 6–8 implement Quiz/Practice/Project/Interview DB APIs
+  // Quiz/Practice endpoints persist directly from Lesson/Quiz/Practice UIs;
+  // signed-in updates state in memory without writing to guest localStorage.
   const recordQuizScore = useCallback(
     (lessonKey: string, score: number, total: number) => {
-      updateGuestLocal((prev) => ({
+      const updater = (prev: LearnerProgress): LearnerProgress => ({
         ...prev,
         quizScores: {
           ...prev.quizScores,
@@ -690,55 +795,154 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             passed: total > 0 && score / total >= 0.6,
           },
         },
-      }));
+      });
+      if (!user) {
+        updateGuestLocal(updater);
+      } else {
+        setProgress(updater);
+      }
     },
-    [updateGuestLocal]
+    [user, updateGuestLocal]
   );
 
   const markChallengeSolved = useCallback(
     (challengeId: string) => {
-      updateGuestLocal((prev) => {
+      const updater = (prev: LearnerProgress): LearnerProgress => {
         if (prev.solvedChallenges.includes(challengeId)) return prev;
         return {
           ...prev,
           solvedChallenges: [...prev.solvedChallenges, challengeId],
         };
-      });
+      };
+      if (!user) {
+        updateGuestLocal(updater);
+      } else {
+        setProgress(updater);
+      }
     },
-    [updateGuestLocal]
+    [user, updateGuestLocal]
   );
 
   const toggleProjectComplete = useCallback(
     (slug: string) => {
-      updateGuestLocal((prev) => {
-        const exists = prev.completedProjects.includes(slug);
-        const completedProjects = exists
-          ? prev.completedProjects.filter((s) => s !== slug)
-          : [...prev.completedProjects, slug];
-        return {
-          ...prev,
-          completedProjects,
-        };
-      });
+      if (!user) {
+        updateGuestLocal((prev) => {
+          const exists = prev.completedProjects.includes(slug);
+          const completedProjects = exists
+            ? prev.completedProjects.filter((s) => s !== slug)
+            : [...prev.completedProjects, slug];
+          return {
+            ...prev,
+            completedProjects,
+          };
+        });
+        return;
+      }
+
+      if (inFlightProjectSlugsRef.current.has(slug)) return;
+      const snapshot = progressRef.current;
+      const wasCompleted = snapshot.completedProjects.includes(slug);
+      const nextCompleted = !wasCompleted;
+
+      setProgress((prev) => ({
+        ...prev,
+        completedProjects: nextCompleted
+          ? Array.from(new Set([...prev.completedProjects, slug]))
+          : prev.completedProjects.filter((s) => s !== slug),
+      }));
+
+      inFlightProjectSlugsRef.current.add(slug);
+      setSyncError(null);
+
+      apiClient
+        .patch<{ newlyUnlockedAchievements?: UnlockedAchievementNoticeDto[] }>(
+          `/api/projects/${encodeURIComponent(slug)}/progress`,
+          { completed: nextCompleted }
+        )
+        .then((data) => {
+          pushUnlockedAchievements(data?.newlyUnlockedAchievements);
+          if (nextCompleted) {
+            bumpEngagementRefresh();
+          }
+          setSyncNotice(
+            nextCompleted
+              ? "Project marked as completed."
+              : "Project marked in progress."
+          );
+        })
+        .catch((err) => {
+          setProgress(snapshot);
+          setSyncError(
+            getApiErrorMessage(err, "Failed to update project status.")
+          );
+        })
+        .finally(() => {
+          inFlightProjectSlugsRef.current.delete(slug);
+        });
     },
-    [updateGuestLocal]
+    [
+      user,
+      updateGuestLocal,
+      pushUnlockedAchievements,
+      bumpEngagementRefresh,
+    ]
   );
 
   const toggleInterviewPracticed = useCallback(
     (questionId: string) => {
-      updateGuestLocal((prev) => {
-        const current = prev.practicedInterviews || [];
-        const exists = current.includes(questionId);
-        const practicedInterviews = exists
-          ? current.filter((id) => id !== questionId)
-          : [...current, questionId];
+      if (!user) {
+        updateGuestLocal((prev) => {
+          const current = prev.practicedInterviews || [];
+          const exists = current.includes(questionId);
+          const practicedInterviews = exists
+            ? current.filter((id) => id !== questionId)
+            : [...current, questionId];
+          return {
+            ...prev,
+            practicedInterviews,
+          };
+        });
+        return;
+      }
+
+      if (inFlightInterviewIdsRef.current.has(questionId)) return;
+      const snapshot = progressRef.current;
+      const current = snapshot.practicedInterviews || [];
+      const wasPracticed = current.includes(questionId);
+      const nextPracticed = !wasPracticed;
+
+      setProgress((prev) => {
+        const cur = prev.practicedInterviews || [];
         return {
           ...prev,
-          practicedInterviews,
+          practicedInterviews: nextPracticed
+            ? Array.from(new Set([...cur, questionId]))
+            : cur.filter((id) => id !== questionId),
         };
       });
+
+      inFlightInterviewIdsRef.current.add(questionId);
+      setSyncError(null);
+
+      apiClient
+        .post<{ newlyUnlockedAchievements?: UnlockedAchievementNoticeDto[] }>(
+          `/api/interviews/questions/${encodeURIComponent(questionId)}/practice`,
+          { practiced: nextPracticed }
+        )
+        .then((data) => {
+          pushUnlockedAchievements(data?.newlyUnlockedAchievements);
+        })
+        .catch((err) => {
+          setProgress(snapshot);
+          setSyncError(
+            getApiErrorMessage(err, "Failed to update practiced status.")
+          );
+        })
+        .finally(() => {
+          inFlightInterviewIdsRef.current.delete(questionId);
+        });
     },
-    [updateGuestLocal]
+    [user, updateGuestLocal, pushUnlockedAchievements]
   );
 
   const resetProgress = useCallback(() => {
@@ -746,19 +950,28 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     setProgress(fresh);
   }, []);
 
+  const isCurrentOwner = ownerKey === activeOwnerKey;
+
   return (
     <LearningContext.Provider
       value={{
-        progress,
-        isHydrated,
+        progress: isCurrentOwner ? progress : DEFAULT_PROGRESS,
+        isHydrated: isCurrentOwner && isHydrated,
         isSyncing,
-        syncError,
-        syncNotice,
-        streak,
-        progressRecordsByKey,
-        bookmarkIdByKey,
+        syncError: isCurrentOwner ? syncError : null,
+        syncNotice: isCurrentOwner ? syncNotice : null,
+        migrationFailed: isCurrentOwner ? migrationFailed : false,
+        streak: user && isCurrentOwner ? streak : null,
+        progressRecordsByKey: user && isCurrentOwner ? progressRecordsByKey : {},
+        bookmarkIdByKey: user && isCurrentOwner ? bookmarkIdByKey : {},
+        achievementToasts: user && isCurrentOwner ? achievementToasts : [],
+        engagementRefreshTick,
         dismissSyncNotice,
+        dismissAchievementToast,
+        pushUnlockedAchievements,
+        bumpEngagementRefresh,
         refreshServerProgress,
+        retryMigration,
         markVisited,
         updateReadingProgress,
         toggleComplete,

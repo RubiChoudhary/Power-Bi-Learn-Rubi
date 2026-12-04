@@ -4,6 +4,11 @@ import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import {
+  ApiClientError,
+  apiClient,
+  getApiErrorMessage,
+} from "@/lib/apiClient";
 
 function LoginForm() {
   const router = useRouter();
@@ -20,34 +25,28 @@ function LoginForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setResendMsg(null);
     setNeedsVerify(false);
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        if (data?.error?.code === "EMAIL_NOT_VERIFIED") {
-          setNeedsVerify(true);
-        }
-        setError(data?.error?.message || "Unable to sign in.");
-        return;
-      }
+      await apiClient.post(
+        "/api/auth/login",
+        { email, password },
+        { skipUnauthorizedHandler: true }
+      );
 
       await refreshSession();
       const safeNext = nextPath.startsWith("/") ? nextPath : "/";
       router.push(safeNext);
       router.refresh();
-    } catch {
-      setError("Network error while signing in. Please try again.");
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === "EMAIL_NOT_VERIFIED") {
+        setNeedsVerify(true);
+      }
+      setError(getApiErrorMessage(err, "Unable to sign in."));
     } finally {
       setSubmitting(false);
     }
@@ -56,15 +55,16 @@ function LoginForm() {
   const handleResend = async () => {
     setResendMsg(null);
     try {
-      const res = await fetch("/api/auth/resend-verification", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
+      const data = await apiClient.post<{ message?: string }>(
+        "/api/auth/resend-verification",
+        { email },
+        { skipUnauthorizedHandler: true }
+      );
       setResendMsg(data?.message || "Verification link requested.");
-    } catch {
-      setResendMsg("Unable to resend verification email.");
+    } catch (err) {
+      setResendMsg(
+        getApiErrorMessage(err, "Unable to resend verification email.")
+      );
     }
   };
 

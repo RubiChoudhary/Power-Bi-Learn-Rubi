@@ -1,17 +1,26 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { InterviewQuestion } from "@/utils/types";
+import Link from "next/link";
+import { useAuth } from "@/context/AuthContext";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { IconCheck, IconInterview } from "@/components/common/Icons";
+import type { LessonInterviewQuestionDto } from "@/types/curriculum";
+import type {
+  InterviewAttemptDetailDto,
+  InterviewAttemptStartDto,
+} from "@/types/career";
 
 interface InterviewQuestionsSectionProps {
-  questions: InterviewQuestion[];
+  questions: LessonInterviewQuestionDto[];
   practicedIds: string[];
   onTogglePracticed: (questionId: string) => void;
 }
 
-const CATEGORY_STYLES: Record<InterviewQuestion["category"], string> = {
+const CATEGORY_STYLES: Record<
+  LessonInterviewQuestionDto["category"],
+  string
+> = {
   Conceptual: "bg-sky-50 text-sky-700 border-sky-200",
   Scenario: "bg-amber-50 text-amber-800 border-amber-200",
   Technical: "bg-violet-50 text-violet-700 border-violet-200",
@@ -23,26 +32,96 @@ export function InterviewQuestionsSection({
   practicedIds,
   onTogglePracticed,
 }: InterviewQuestionsSectionProps) {
+  const { user, refreshSession } = useAuth();
   const [openIntent, setOpenIntent] = useState<Record<string, boolean>>({});
   const [openAnswer, setOpenAnswer] = useState<Record<string, boolean>>({});
-  const [mcqAnswers, setMcqAnswers] = useState<Record<string, number>>({});
-  const [mcqSubmitted, setMcqSubmitted] = useState(false);
+  const [mcqAnswers, setMcqAnswers] = useState<Record<string, string>>({});
+  const [mcqResult, setMcqResult] =
+    useState<InterviewAttemptDetailDto | null>(null);
+  const [submittingMcq, setSubmittingMcq] = useState(false);
+  const [mcqError, setMcqError] = useState<string | null>(null);
 
   const quickChecks = useMemo(
     () =>
       questions
         .filter((q) => Boolean(q.quickCheck))
-        .map((q) => ({ id: q.id, ...q.quickCheck! })),
+        .map((q) => ({ id: q.dbId, slugId: q.id, ...q.quickCheck! })),
     [questions]
   );
 
   if (questions.length === 0) return null;
 
-  const practicedCount = questions.filter((q) => practicedIds.includes(q.id)).length;
-  const mcqScore = quickChecks.reduce(
-    (acc, item) => (mcqAnswers[item.id] === item.correctIndex ? acc + 1 : acc),
-    0
+  const practicedCount = questions.filter((q) =>
+    practicedIds.includes(q.id)
+  ).length;
+
+  const reviewByQid = new Map(
+    (mcqResult?.responses ?? []).map((r) => [r.questionId, r])
   );
+
+  const handleSubmitQuickCheck = async () => {
+    if (!user || submittingMcq || quickChecks.length === 0) return;
+    setSubmittingMcq(true);
+    setMcqError(null);
+
+    try {
+      const startRes = await fetch("/api/interviews/mcq-attempts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          mode: "LESSON_QUICK_CHECK",
+          questionIds: quickChecks.map((q) => q.id),
+          count: quickChecks.length,
+        }),
+      });
+      if (startRes.status === 401) {
+        await refreshSession();
+        setMcqError("Session expired. Please sign in again.");
+        return;
+      }
+      const startJson = await startRes.json();
+      if (!startRes.ok || !startJson.success) {
+        setMcqError(startJson?.error?.message || "Unable to start quick check.");
+        return;
+      }
+
+      const started = startJson.data as InterviewAttemptStartDto;
+      const submitRes = await fetch(
+        `/api/interviews/mcq-attempts/${encodeURIComponent(started.id)}/submit`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            answers: quickChecks.map((qc) => ({
+              questionId: qc.id,
+              selectedOptionId: mcqAnswers[qc.id] ?? null,
+            })),
+          }),
+        }
+      );
+
+      if (submitRes.status === 401) {
+        await refreshSession();
+        setMcqError("Session expired. Please sign in again.");
+        return;
+      }
+      const submitJson = await submitRes.json();
+      if (!submitRes.ok || !submitJson.success) {
+        setMcqError(
+          submitJson?.error?.message || "Unable to grade interview quick check."
+        );
+        return;
+      }
+
+      setMcqResult(submitJson.data as InterviewAttemptDetailDto);
+    } catch {
+      setMcqError("Network error while grading interview quick check.");
+    } finally {
+      setSubmittingMcq(false);
+    }
+  };
 
   return (
     <div className="card-surface p-5 sm:p-6 border border-slate-200 space-y-6">
@@ -83,7 +162,9 @@ export function InterviewQuestionsSection({
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500">Q{idx + 1}</span>
+                  <span className="text-xs font-bold text-slate-500">
+                    Q{idx + 1}
+                  </span>
                   <span
                     className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                       CATEGORY_STYLES[iq.category]
@@ -116,16 +197,24 @@ export function InterviewQuestionsSection({
                 <button
                   type="button"
                   onClick={() =>
-                    setOpenIntent((prev) => ({ ...prev, [iq.id]: !prev[iq.id] }))
+                    setOpenIntent((prev) => ({
+                      ...prev,
+                      [iq.id]: !prev[iq.id],
+                    }))
                   }
                   className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
                 >
-                  {intentVisible ? "Hide Interviewer Intent" : "What Interviewers Look For"}
+                  {intentVisible
+                    ? "Hide Interviewer Intent"
+                    : "What Interviewers Look For"}
                 </button>
                 <button
                   type="button"
                   onClick={() =>
-                    setOpenAnswer((prev) => ({ ...prev, [iq.id]: !prev[iq.id] }))
+                    setOpenAnswer((prev) => ({
+                      ...prev,
+                      [iq.id]: !prev[iq.id],
+                    }))
                   }
                   className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#0B1F3A] text-white hover:bg-[#132B4C] transition-colors"
                 >
@@ -174,7 +263,9 @@ export function InterviewQuestionsSection({
 
                   {iq.followUpTip && (
                     <div className="p-3 rounded-lg bg-violet-50 border border-violet-100 text-xs text-violet-950">
-                      <strong className="text-violet-800">Follow-up & Watch-Out: </strong>
+                      <strong className="text-violet-800">
+                        Follow-up & Watch-Out:{" "}
+                      </strong>
                       {iq.followUpTip}
                     </div>
                   )}
@@ -199,21 +290,29 @@ export function InterviewQuestionsSection({
             </div>
           </div>
 
+          {mcqError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+              {mcqError}
+            </div>
+          )}
+
           <div className="space-y-4">
             {quickChecks.map((qc, qIdx) => {
               const picked = mcqAnswers[qc.id];
+              const review = reviewByQid.get(qc.id);
+
               return (
                 <div key={qc.id} className="space-y-2">
                   <p className="text-sm font-semibold text-[#0B1F3A]">
                     {qIdx + 1}. {qc.prompt}
                   </p>
                   <div className="space-y-2">
-                    {qc.options.map((opt, optIdx) => {
-                      const isPicked = picked === optIdx;
-                      const isRight = optIdx === qc.correctIndex;
+                    {qc.options.map((opt) => {
+                      const isPicked = picked === opt.id;
+                      const isRight = review?.correctOptionId === opt.id;
                       let cls =
                         "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100";
-                      if (mcqSubmitted) {
+                      if (mcqResult && review) {
                         if (isRight) {
                           cls =
                             "bg-emerald-50 border-emerald-500 text-emerald-900 font-medium";
@@ -227,26 +326,29 @@ export function InterviewQuestionsSection({
 
                       return (
                         <button
-                          key={optIdx}
+                          key={opt.id}
                           type="button"
-                          onClick={() => {
-                            if (mcqSubmitted) return;
-                            setMcqAnswers((prev) => ({ ...prev, [qc.id]: optIdx }));
-                          }}
-                          className={`w-full text-left px-4 py-2.5 rounded-xl border text-sm transition-all flex items-center justify-between gap-2 ${cls}`}
+                          disabled={Boolean(mcqResult || submittingMcq || !user)}
+                          onClick={() =>
+                            setMcqAnswers((prev) => ({
+                              ...prev,
+                              [qc.id]: opt.id,
+                            }))
+                          }
+                          className={`w-full text-left px-4 py-2.5 rounded-xl border text-sm transition-all flex items-center justify-between gap-2 disabled:cursor-default ${cls}`}
                         >
-                          <span>{opt}</span>
-                          {mcqSubmitted && isRight && (
+                          <span>{opt.label}</span>
+                          {mcqResult && isRight && (
                             <IconCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                           )}
                         </button>
                       );
                     })}
                   </div>
-                  {mcqSubmitted && (
+                  {mcqResult && review && (
                     <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
                       <strong className="text-[#0B1F3A]">Why: </strong>
-                      {qc.explanation}
+                      {review.explanation}
                     </p>
                   )}
                 </div>
@@ -255,25 +357,38 @@ export function InterviewQuestionsSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            {!mcqSubmitted ? (
+            {!user ? (
+              <Link
+                href="/login"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0B1F3A] text-white hover:bg-[#132B4C]"
+              >
+                Sign In to Check Quick Answers
+              </Link>
+            ) : !mcqResult ? (
               <button
                 type="button"
-                disabled={Object.keys(mcqAnswers).length < quickChecks.length}
-                onClick={() => setMcqSubmitted(true)}
+                disabled={
+                  submittingMcq ||
+                  Object.keys(mcqAnswers).length < quickChecks.length
+                }
+                onClick={() => void handleSubmitQuickCheck()}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
-                Check Interview Answers
+                {submittingMcq
+                  ? "Grading Answers..."
+                  : "Check Interview Answers"}
               </button>
             ) : (
               <div className="flex items-center gap-4">
                 <span className="text-sm font-bold text-[#0B1F3A]">
-                  Quick Check Score: {mcqScore} / {quickChecks.length}
+                  Quick Check Score: {mcqResult.score} / {mcqResult.total} (
+                  {mcqResult.percentage}%)
                 </span>
                 <button
                   type="button"
                   onClick={() => {
                     setMcqAnswers({});
-                    setMcqSubmitted(false);
+                    setMcqResult(null);
                   }}
                   className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50"
                 >

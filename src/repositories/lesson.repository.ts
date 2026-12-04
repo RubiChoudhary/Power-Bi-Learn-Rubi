@@ -316,12 +316,11 @@ const LESSON_DETAIL_SELECT = {
       keyPoints: true,
       followUpTip: true,
       quickCheckPrompt: true,
-      quickCheckExplanation: true,
       options: {
         orderBy: { sortOrder: "asc" as const },
         select: {
+          id: true,
           label: true,
-          isCorrect: true,
         },
       },
     },
@@ -362,12 +361,9 @@ function mapDetailRow(
   const interviewQuestions: LessonInterviewQuestionDto[] =
     row.interviewQuestions.map((iq) => {
       const hasQuickCheck = Boolean(iq.quickCheckPrompt && iq.options.length > 0);
-      const correctIndex = Math.max(
-        0,
-        iq.options.findIndex((o) => o.isCorrect)
-      );
       return {
         id: iq.slug || iq.id,
+        dbId: iq.id,
         question: iq.question,
         difficulty: iq.difficulty,
         category: iq.category,
@@ -379,9 +375,7 @@ function mapDetailRow(
           ? {
               quickCheck: {
                 prompt: iq.quickCheckPrompt!,
-                options: iq.options.map((o) => o.label),
-                correctIndex,
-                explanation: iq.quickCheckExplanation || "",
+                options: iq.options.map((o) => ({ id: o.id, label: o.label })),
               },
             }
           : {}),

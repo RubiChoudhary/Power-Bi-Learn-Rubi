@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { useAuth } from "@/context/AuthContext";
+import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import { ALL_LESSONS, getLessonBySlug } from "@/data/lessons";
 import { SUBJECTS } from "@/data/subjects";
 import { ACHIEVEMENTS, DATA_FACTS } from "@/data/factsAndAchievements";
@@ -13,6 +14,7 @@ import { LevelBadge } from "@/components/common/LevelBadge";
 import { IconArrowRight, IconAward, IconCheck, SubjectIcon } from "@/components/common/Icons";
 import { DifficultyLevel } from "@/utils/types";
 import type { DashboardStatsDto } from "@/types/learning";
+import type { MyAchievementsSummaryDto } from "@/types/engagement";
 
 const LEARNING_STAGES = [
   {
@@ -62,59 +64,75 @@ const ACTIVITY_LABELS: Record<string, string> = {
 };
 
 export default function DashboardPage() {
-  const { user, refreshSession } = useAuth();
+  const { user } = useAuth();
   const { progress, isHydrated } = useLearningProgress();
   const [factIdx, setFactIdx] = useState(0);
 
-  const [dbStats, setDbStats] = useState<DashboardStatsDto | null>(null);
-  const [statsError, setStatsError] = useState<string | null>(null);
+  const [statsState, setStatsState] = useState<{
+    userId: string;
+    stats: DashboardStatsDto | null;
+    achievements: MyAchievementsSummaryDto | null;
+    error: string | null;
+  } | null>(null);
   const [statsReloadTick, setStatsReloadTick] = useState(0);
 
   useEffect(() => {
-    if (!user) {
-      return;
-    }
+    if (!user) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
+    const targetUserId = user.id;
+
     async function loadStats() {
       try {
-        const res = await fetch("/api/dashboard/stats", {
-          method: "GET",
-          credentials: "include",
-          cache: "no-store",
+        const [statsData, achData] = await Promise.all([
+          apiClient.get<DashboardStatsDto>("/api/dashboard/stats", {
+            signal: controller.signal,
+          }),
+          apiClient
+            .get<MyAchievementsSummaryDto>(
+              "/api/achievements/my-achievements",
+              { signal: controller.signal }
+            )
+            .catch(() => null),
+        ]);
+        if (controller.signal.aborted) return;
+        setStatsState({
+          userId: targetUserId,
+          stats: statsData,
+          achievements: achData,
+          error: null,
         });
-        if (res.status === 401) {
-          await refreshSession();
-          return;
-        }
-        const json = await res.json();
-        if (cancelled) return;
-        if (!res.ok || !json.success) {
-          setStatsError(
-            json?.error?.message || "Unable to load synced dashboard statistics."
-          );
-          return;
-        }
-        setDbStats(json.data as DashboardStatsDto);
-        setStatsError(null);
-      } catch {
-        if (!cancelled) {
-          setStatsError("Network error while loading dashboard statistics.");
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setStatsState({
+            userId: targetUserId,
+            stats: null,
+            achievements: null,
+            error: getApiErrorMessage(
+              err,
+              "Unable to load synced dashboard statistics."
+            ),
+          });
         }
       }
     }
 
     void loadStats();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [
     user,
     progress.completedLessons.length,
     progress.savedLessons.length,
     statsReloadTick,
-    refreshSession,
   ]);
+
+  const activeStatsForUser =
+    user && statsState?.userId === user.id ? statsState : null;
+  const dbStats = activeStatsForUser?.stats ?? null;
+  const dbAchievements = activeStatsForUser?.achievements ?? null;
+  const statsError = activeStatsForUser?.error ?? null;
 
   // Guest fallback computations
   const guestTotalTopics = ALL_LESSONS.length;
@@ -266,10 +284,7 @@ export default function DashboardPage() {
           <span>{statsError}</span>
           <button
             type="button"
-            onClick={() => {
-              setStatsError(null);
-              setStatsReloadTick((t) => t + 1);
-            }}
+            onClick={() => setStatsReloadTick((t) => t + 1)}
             className="px-3 py-1 rounded-lg bg-[#0B1F3A] text-white font-semibold shrink-0"
           >
             Retry
@@ -764,26 +779,45 @@ export default function DashboardPage() {
                 <h2 className="text-base font-bold text-[#0B1F3A]">Your Achievements</h2>
               </div>
               <Link href="/achievements" className="text-xs font-semibold text-emerald-600 hover:underline">
-                {unlockedAchievements.size}/{ACHIEVEMENTS.length} Unlocked
+                {user && dbAchievements
+                  ? `${dbAchievements.unlockedCount}/${dbAchievements.totalCount} Unlocked`
+                  : `${unlockedAchievements.size}/${ACHIEVEMENTS.length} Unlocked`}
               </Link>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
-              {ACHIEVEMENTS.slice(0, 4).map((ach) => {
-                const unlocked = unlockedAchievements.has(ach.id);
-                return (
-                  <div
-                    key={ach.id}
-                    className={`p-3 rounded-xl border text-xs ${
-                      unlocked
-                        ? "bg-emerald-50 border-emerald-300 text-emerald-900"
-                        : "bg-slate-50 border-slate-200 text-slate-500 opacity-75"
-                    }`}
-                  >
-                    <p className="font-bold truncate">{ach.title}</p>
-                    <p className="text-[11px] mt-0.5 truncate">{ach.criteriaText}</p>
-                  </div>
-                );
-              })}
+              {user && dbAchievements
+                ? dbAchievements.achievements.slice(0, 4).map((ach) => {
+                    const unlocked = Boolean(ach.unlocked);
+                    return (
+                      <div
+                        key={ach.id}
+                        className={`p-3 rounded-xl border text-xs ${
+                          unlocked
+                            ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                            : "bg-slate-50 border-slate-200 text-slate-500 opacity-75"
+                        }`}
+                      >
+                        <p className="font-bold truncate">{ach.title}</p>
+                        <p className="text-[11px] mt-0.5 truncate">{ach.criteriaText}</p>
+                      </div>
+                    );
+                  })
+                : ACHIEVEMENTS.slice(0, 4).map((ach) => {
+                    const unlocked = unlockedAchievements.has(ach.id);
+                    return (
+                      <div
+                        key={ach.id}
+                        className={`p-3 rounded-xl border text-xs ${
+                          unlocked
+                            ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                            : "bg-slate-50 border-slate-200 text-slate-500 opacity-75"
+                        }`}
+                      >
+                        <p className="font-bold truncate">{ach.title}</p>
+                        <p className="text-[11px] mt-0.5 truncate">{ach.criteriaText}</p>
+                      </div>
+                    );
+                  })}
             </div>
           </div>
         </div>

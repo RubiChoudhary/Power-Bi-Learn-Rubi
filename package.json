@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "postinstall": "prisma generate",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -17,7 +18,12 @@
     "test:auth": "tsx --test tests/auth.test.ts",
     "test:curriculum": "tsx --test tests/curriculum.test.ts",
     "test:learner": "tsx --test tests/learner.test.ts",
-    "test:assessment": "tsx --test tests/assessment.test.ts"
+    "test:assessment": "tsx --test tests/assessment.test.ts",
+    "test:career": "tsx --test tests/career.test.ts",
+    "test:engagement": "tsx --test tests/engagement.test.ts",
+    "test:admin": "tsx --test tests/admin.test.ts",
+    "test:phase10": "tsx --test tests/phase10-integration.test.ts",
+    "test:phase11": "tsx --test tests/phase11-readiness.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

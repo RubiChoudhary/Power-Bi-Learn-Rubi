@@ -7,6 +7,7 @@ import type {
   PracticeSubmissionStatus,
   PracticeTrack,
 } from "@prisma/client";
+import type { UnlockedAchievementNoticeDto } from "./engagement";
 
 export interface QuizOptionPublicDto {
   id: string;
@@ -124,6 +125,7 @@ export interface QuizAttemptSummaryDto {
 export interface QuizAttemptDetailDto extends QuizAttemptSummaryDto {
   responses: QuizResponseReviewDto[];
   alreadySubmitted?: boolean;
+  newlyUnlockedAchievements?: UnlockedAchievementNoticeDto[];
 }
 
 export interface PracticeSampleTableDto {

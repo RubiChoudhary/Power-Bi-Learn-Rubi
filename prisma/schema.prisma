@@ -100,6 +100,10 @@ enum ProjectSubmissionStatus {
 enum NotificationType {
   ACHIEVEMENT
   STREAK
+  LESSON
+  QUIZ
+  PRACTICE
+  PROJECT
   SYSTEM
   CONTENT
 }
@@ -111,6 +115,15 @@ enum AchievementRuleType {
   COMPLETED_PROJECTS
   PRACTICED_INTERVIEWS
   SUBJECT_LESSONS_COMPLETED
+  SUBJECT_COMPLETED
+  STREAK_DAYS
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
 }
 
 enum LearningActivityType {
@@ -121,6 +134,10 @@ enum LearningActivityType {
   BOOKMARK_REMOVED
   QUIZ_SUBMITTED
   PRACTICE_SUBMITTED
+  INTERVIEW_PRACTICED
+  INTERVIEW_SUBMITTED
+  PROJECT_COMPLETED
+  PROJECT_SUBMITTED
 }
 
 enum PracticeEvaluationType {
@@ -172,6 +189,7 @@ model User {
   projectSubmissions      ProjectSubmission[]
   achievements            UserAchievement[]
   notifications           Notification[]
+  emailDeliveryLogs       EmailDeliveryLog[]
   auditLogs               AuditLog[]               @relation("AuditActor")
 
   @@index([role, status])
@@ -191,15 +209,19 @@ model UserProfile {
 }
 
 model UserPreference {
-  id                     String   @id @default(uuid())
-  userId                 String   @unique
-  dailyGoalMinutes       Int      @default(20)
-  preferredSqlDialect    String?
-  preferredTrack         String?
-  emailAchievementAlerts Boolean  @default(true)
-  emailWeeklyDigest      Boolean  @default(false)
-  inAppToasts            Boolean  @default(true)
-  updatedAt              DateTime @updatedAt
+  id                        String   @id @default(uuid())
+  userId                    String   @unique
+  dailyGoalMinutes          Int      @default(20)
+  preferredSqlDialect       String?
+  preferredTrack            String?
+  emailAchievementAlerts    Boolean  @default(true)
+  emailMilestoneAlerts      Boolean  @default(true)
+  emailStreakReminders      Boolean  @default(false)
+  emailWeeklyDigest         Boolean  @default(false)
+  emailProductAnnouncements Boolean  @default(false)
+  inAppToasts               Boolean  @default(true)
+  inAppAchievementAlerts    Boolean  @default(true)
+  updatedAt                 DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -621,9 +643,12 @@ model InterviewAttempt {
   mode             InterviewAttemptMode
   subjectFilter    String?
   difficultyFilter DifficultyLevel?
+  categoryFilter   InterviewCategory?
+  questionIds      Json?
   status           AttemptStatus        @default(IN_PROGRESS)
   score            Int                  @default(0)
   total            Int                  @default(0)
+  percentage       Int                  @default(0)
   startedAt        DateTime             @default(now())
   submittedAt      DateTime?
 
@@ -698,13 +723,16 @@ model ProjectChecklistItem {
 }
 
 model ProjectProgress {
-  id            String                @id @default(uuid())
-  userId        String
-  projectId     String
-  status        ProjectProgressStatus @default(NOT_STARTED)
-  completionPct Int                   @default(0)
-  completedAt   DateTime?
-  updatedAt     DateTime              @updatedAt
+  id             String                @id @default(uuid())
+  userId         String
+  projectId      String
+  status         ProjectProgressStatus @default(NOT_STARTED)
+  completionPct  Int                   @default(0)
+  notes          String?
+  startedAt      DateTime              @default(now())
+  lastAccessedAt DateTime              @default(now())
+  completedAt    DateTime?
+  updatedAt      DateTime              @updatedAt
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -754,16 +782,22 @@ model Achievement {
   title        String
   description  String
   badgeColor   String
+  iconName     String              @default("award")
+  category     String              @default("Milestones")
   criteriaText String
   ruleType     AchievementRuleType
   threshold    Int
   subjectSlug  String?
+  points       Int                 @default(10)
   isActive     Boolean             @default(true)
   sortOrder    Int                 @default(0)
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
   unlocks UserAchievement[]
+
+  @@index([isActive, sortOrder])
+  @@index([category])
 }
 
 model UserAchievement {
@@ -780,18 +814,42 @@ model UserAchievement {
 }
 
 model Notification {
-  id        String           @id @default(uuid())
-  userId    String
-  type      NotificationType
-  title     String
-  body      String
-  linkUrl   String?
-  readAt    DateTime?
-  createdAt DateTime         @default(now())
+  id         String           @id @default(uuid())
+  userId     String
+  type       NotificationType
+  title      String
+  body       String
+  linkUrl    String?
+  entityType String?
+  entityId   String?
+  dedupeKey  String?
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, dedupeKey])
   @@index([userId, readAt, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model EmailDeliveryLog {
+  id          String              @id @default(uuid())
+  userId      String?
+  templateKey String
+  dedupeKey   String?             @unique
+  status      EmailDeliveryStatus @default(PENDING)
+  attempts    Int                 @default(0)
+  provider    String              @default("resend")
+  lastError   String?
+  sentAt      DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
 }
 
 model SystemSetting {

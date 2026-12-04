@@ -4,6 +4,11 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import {
+  ApiClientError,
+  apiClient,
+  getApiErrorMessage,
+} from "@/lib/apiClient";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -21,33 +26,27 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setFieldErrors({});
     setSuccessMsg(null);
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
+      const data = await apiClient.post<{
+        requiresEmailVerification?: boolean;
+        message?: string;
+      }>(
+        "/api/auth/register",
+        {
           name,
           email,
           password,
           confirmPassword,
           acceptTerms,
-        }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data?.error?.message || "Registration failed.");
-        if (data?.error?.details) {
-          setFieldErrors(data.error.details);
-        }
-        return;
-      }
+        },
+        { skipUnauthorizedHandler: true }
+      );
 
       if (data.requiresEmailVerification) {
         setSuccessMsg(
@@ -60,8 +59,11 @@ export default function RegisterPage() {
       await refreshSession();
       router.push("/profile");
       router.refresh();
-    } catch {
-      setError("Network error during registration. Please try again.");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Registration failed."));
+      if (err instanceof ApiClientError && err.details) {
+        setFieldErrors(err.details);
+      }
     } finally {
       setSubmitting(false);
     }

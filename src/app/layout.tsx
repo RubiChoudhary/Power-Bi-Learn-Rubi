@@ -5,10 +5,36 @@ import { AuthProvider } from "@/context/AuthContext";
 import { LearningProvider } from "@/context/LearningContext";
 import { AppShell } from "@/components/layout/AppShell";
 
+function getMetadataOrigin(): URL {
+  const raw =
+    process.env.APP_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000");
+  try {
+    return new URL(raw);
+  } catch {
+    return new URL("http://localhost:3000");
+  }
+}
+
 export const metadata: Metadata = {
-  title: "Learn Rubi | Never Give Up",
+  metadataBase: getMetadataOrigin(),
+  title: {
+    default: "Learn Rubi | Never Give Up",
+    template: "%s | Learn Rubi",
+  },
   description:
     "Self-paced interactive learning platform for Data Analytics, Excel, SQL, Statistics, Python, Power BI, DAX, and Data Storytelling.",
+  openGraph: {
+    title: "Learn Rubi | Data Analytics & Power BI Mastery",
+    description:
+      "Self-paced interactive learning platform for Data Analytics, Excel, SQL, Statistics, Python, Power BI, DAX, and Data Storytelling.",
+    type: "website",
+    siteName: "Learn Rubi",
+  },
 };
 
 export default function RootLayout({

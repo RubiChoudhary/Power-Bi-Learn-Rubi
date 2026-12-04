@@ -34,27 +34,79 @@ const TRACK_MAP: Record<PracticeChallenge["track"], PracticeTrack> = {
 
 const ACHIEVEMENT_RULE_MAP: Record<
   string,
-  { ruleType: AchievementRuleType; threshold: number; subjectSlug?: string }
+  {
+    ruleType: AchievementRuleType;
+    threshold: number;
+    subjectSlug?: string;
+    category: string;
+    points: number;
+    iconName: string;
+  }
 > = {
-  "first-step": { ruleType: AchievementRuleType.COMPLETED_LESSONS, threshold: 1 },
-  "momentum-5": { ruleType: AchievementRuleType.COMPLETED_LESSONS, threshold: 5 },
-  "scholar-15": { ruleType: AchievementRuleType.COMPLETED_LESSONS, threshold: 15 },
-  "quiz-ace": { ruleType: AchievementRuleType.PASSED_QUIZZES, threshold: 3 },
-  "practice-pro": { ruleType: AchievementRuleType.SOLVED_CHALLENGES, threshold: 3 },
-  "portfolio-builder": { ruleType: AchievementRuleType.COMPLETED_PROJECTS, threshold: 1 },
+  "first-step": {
+    ruleType: AchievementRuleType.COMPLETED_LESSONS,
+    threshold: 1,
+    category: "Lessons",
+    points: 10,
+    iconName: "award",
+  },
+  "momentum-5": {
+    ruleType: AchievementRuleType.COMPLETED_LESSONS,
+    threshold: 5,
+    category: "Lessons",
+    points: 25,
+    iconName: "award",
+  },
+  "scholar-15": {
+    ruleType: AchievementRuleType.COMPLETED_LESSONS,
+    threshold: 15,
+    category: "Lessons",
+    points: 50,
+    iconName: "award",
+  },
+  "quiz-ace": {
+    ruleType: AchievementRuleType.PASSED_QUIZZES,
+    threshold: 3,
+    category: "Quizzes",
+    points: 30,
+    iconName: "check",
+  },
+  "practice-pro": {
+    ruleType: AchievementRuleType.SOLVED_CHALLENGES,
+    threshold: 3,
+    category: "Practice",
+    points: 30,
+    iconName: "terminal",
+  },
+  "portfolio-builder": {
+    ruleType: AchievementRuleType.COMPLETED_PROJECTS,
+    threshold: 1,
+    category: "Projects",
+    points: 50,
+    iconName: "briefcase",
+  },
   "powerbi-explorer": {
     ruleType: AchievementRuleType.SUBJECT_LESSONS_COMPLETED,
     threshold: 3,
     subjectSlug: "power-bi,dax",
+    category: "Subjects",
+    points: 30,
+    iconName: "bar-chart",
   },
   "sql-querier": {
     ruleType: AchievementRuleType.SUBJECT_LESSONS_COMPLETED,
     threshold: 3,
     subjectSlug: "sql",
+    category: "Subjects",
+    points: 30,
+    iconName: "database",
   },
   "interview-ready": {
     ruleType: AchievementRuleType.PRACTICED_INTERVIEWS,
     threshold: 10,
+    category: "Interviews",
+    points: 40,
+    iconName: "interview",
   },
 };
 
@@ -439,10 +491,13 @@ async function main() {
         title: ach.title,
         description: ach.description,
         badgeColor: ach.badgeColor,
+        iconName: rule.iconName,
+        category: rule.category,
         criteriaText: ach.criteriaText,
         ruleType: rule.ruleType,
         threshold: rule.threshold,
         subjectSlug: rule.subjectSlug ?? null,
+        points: rule.points,
         isActive: true,
         sortOrder: i + 1,
       },
@@ -451,10 +506,13 @@ async function main() {
         title: ach.title,
         description: ach.description,
         badgeColor: ach.badgeColor,
+        iconName: rule.iconName,
+        category: rule.category,
         criteriaText: ach.criteriaText,
         ruleType: rule.ruleType,
         threshold: rule.threshold,
         subjectSlug: rule.subjectSlug ?? null,
+        points: rule.points,
         isActive: true,
         sortOrder: i + 1,
       },

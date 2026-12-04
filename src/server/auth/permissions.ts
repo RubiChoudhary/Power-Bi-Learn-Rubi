@@ -12,7 +12,10 @@ export type Permission =
   | "admin:roles:manage"
   | "admin:analytics:read"
   | "admin:audit:read"
-  | "admin:settings:manage";
+  | "admin:settings:manage"
+  | "admin:achievements:manage"
+  | "admin:notifications:read"
+  | "admin:announcements:manage";
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   LEARNER: ["content:read:published", "user:self:manage"],
@@ -35,6 +38,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "admin:analytics:read",
     "admin:audit:read",
     "admin:settings:manage",
+    "admin:achievements:manage",
+    "admin:notifications:read",
+    "admin:announcements:manage",
   ],
 };
 

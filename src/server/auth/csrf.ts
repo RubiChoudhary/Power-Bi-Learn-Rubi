@@ -36,6 +36,23 @@ export function assertSameOrigin(request: Request): void {
     }
   }
 
+  for (const vercelHost of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    if (vercelHost && vercelHost.trim().length > 0) {
+      const normalized = vercelHost.startsWith("http")
+        ? vercelHost
+        : `https://${vercelHost.trim()}`;
+      try {
+        allowedOrigins.add(new URL(normalized).origin);
+      } catch {
+        // Ignore malformed host override
+      }
+    }
+  }
+
   let requestOrigin: string;
   try {
     requestOrigin = new URL(originHeader).origin;

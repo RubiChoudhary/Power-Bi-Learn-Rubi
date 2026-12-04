@@ -21,6 +21,8 @@ import type {
   QuizAttemptStartDto,
 } from "@/types/assessment";
 import type { PaginationMeta } from "@/types/curriculum";
+import type { LearningEngagementEvent } from "@/services/engagementEventHub";
+import type { UnlockedAchievementNoticeDto } from "@/types/engagement";
 
 export interface QuizSubmitAnswerInput {
   questionId: string;
@@ -128,12 +130,16 @@ export function createQuizService(deps: {
   repo: QuizRepository;
   getUserTimezone?: (userId: string) => Promise<string>;
   onMutate?: () => void;
+  onLearningEvent?: (
+    event: LearningEngagementEvent
+  ) => Promise<UnlockedAchievementNoticeDto[]>;
   nowProvider?: () => Date;
 }) {
   const {
     repo,
     getUserTimezone = async () => "UTC",
     onMutate,
+    onLearningEvent,
     nowProvider = () => new Date(),
   } = deps;
 
@@ -302,7 +308,27 @@ export function createQuizService(deps: {
         responses: graded.responses,
       });
 
-      return mapAttemptDetailFromRecord(saved.attempt, saved.alreadySubmitted);
+      const detail = mapAttemptDetailFromRecord(
+        saved.attempt,
+        saved.alreadySubmitted
+      );
+
+      if (!saved.alreadySubmitted && onLearningEvent) {
+        const unlocked = await onLearningEvent({
+          type: "QUIZ_SUBMITTED",
+          userId,
+          attemptId: saved.attempt.id,
+          quizTitle: saved.attempt.quiz.title,
+          percentage: saved.attempt.percentage,
+          passed: saved.attempt.passed,
+          lessonUrl: `/library/${saved.attempt.quiz.subjectSlug}/${saved.attempt.quiz.lessonSlug}`,
+        });
+        if (unlocked.length > 0) {
+          return { ...detail, newlyUnlockedAchievements: unlocked };
+        }
+      }
+
+      return detail;
     },
 
     async listUserAttempts(userId: string, query: QuizAttemptHistoryQueryInput) {

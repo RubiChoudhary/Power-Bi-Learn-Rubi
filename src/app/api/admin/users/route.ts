@@ -1,31 +1,36 @@
-import { NextResponse } from "next/server";
 import { Role } from "@prisma/client";
-import { errorResponse } from "@/server/errors/AppError";
 import { requireRole } from "@/server/auth/guards";
-import { prisma } from "@/lib/prisma";
+import { AdminUsersQuerySchema } from "@/lib/validations/admin.schema";
+import {
+  learnerError,
+  learnerSuccess,
+} from "@/server/http/learnerResponse";
+import { adminUserService } from "@/server/services/defaultAdminServices";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    await requireRole([Role.ADMIN]);
+    const admin = await requireRole([Role.ADMIN]);
+    const { searchParams } = new URL(request.url);
 
-    const users = await prisma.user.findMany({
-      where: { deletedAt: null },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        status: true,
-        emailVerifiedAt: true,
-        lastLoginAt: true,
-        createdAt: true,
-      },
+    const query = AdminUsersQuerySchema.parse({
+      search: searchParams.get("search") ?? searchParams.get("q") ?? undefined,
+      role: searchParams.get("role") ?? undefined,
+      status: searchParams.get("status") ?? undefined,
+      verified: searchParams.get("verified") ?? undefined,
+      from: searchParams.get("from") ?? undefined,
+      to: searchParams.get("to") ?? undefined,
+      sort: searchParams.get("sort") ?? undefined,
+      order: searchParams.get("order") ?? undefined,
+      page: searchParams.get("page") ?? undefined,
+      limit: searchParams.get("limit") ?? undefined,
     });
 
-    return NextResponse.json({ users }, { status: 200 });
+    const result = await adminUserService.listUsers(admin.role, query);
+    return learnerSuccess(
+      { users: result.items, items: result.items },
+      { meta: result.meta }
+    );
   } catch (err) {
-    return errorResponse(err);
+    return learnerError(err, "Unable to list platform users");
   }
 }

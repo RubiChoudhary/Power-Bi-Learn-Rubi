@@ -6,6 +6,8 @@ import type {
   LessonProgressRecordDto,
   MigrationSummaryDto,
 } from "@/types/learning";
+import type { LearningEngagementEvent } from "@/services/engagementEventHub";
+import type { UnlockedAchievementNoticeDto } from "@/types/engagement";
 import { z } from "zod";
 import { MigrateLocalProgressSchema } from "@/lib/validations/progress.schema";
 
@@ -14,8 +16,11 @@ type MigrateLocalInput = z.infer<typeof MigrateLocalProgressSchema>;
 export function createProgressService(deps: {
   repo: LearnerRepository;
   nowProvider?: () => Date;
+  onLearningEvent?: (
+    event: LearningEngagementEvent
+  ) => Promise<UnlockedAchievementNoticeDto[]>;
 }) {
-  const { repo, nowProvider = () => new Date() } = deps;
+  const { repo, nowProvider = () => new Date(), onLearningEvent } = deps;
 
   async function resolveUserTimezone(userId: string): Promise<string> {
     const profile = await repo.getProfile(userId);
@@ -169,7 +174,7 @@ export function createProgressService(deps: {
         }
       }
 
-      return repo.updateLessonProgress({
+      const updated = await repo.updateLessonProgress({
         userId,
         lesson,
         timezone,
@@ -179,6 +184,24 @@ export function createProgressService(deps: {
         lastSectionKey: safeSectionKey,
         activeHeartbeat: input.activeHeartbeat,
       });
+
+      if (input.completed === true && onLearningEvent) {
+        const unlocked = await onLearningEvent({
+          type: "LESSON_COMPLETED",
+          userId,
+          lessonId: lesson.id,
+          lessonTitle: lesson.title,
+          subjectSlug: lesson.subjectSlug,
+          lessonSlug: lesson.slug,
+          newlyCompleted: !updated.alreadyCompleted,
+        });
+        return {
+          ...updated,
+          ...(unlocked.length > 0 ? { newlyUnlockedAchievements: unlocked } : {}),
+        };
+      }
+
+      return updated;
     },
 
     async migrateLocalProgress(
@@ -242,10 +265,18 @@ export function createProgressService(deps: {
         visitedAtByLessonId,
       });
 
+      const unlocked = onLearningEvent
+        ? await onLearningEvent({
+            type: "MIGRATION_COMPLETED",
+            userId,
+          })
+        : [];
+
       return {
         ...result,
         skippedInvalidKeys: Array.from(invalidKeySet),
         verifiedAt: now.toISOString(),
+        ...(unlocked.length > 0 ? { newlyUnlockedAchievements: unlocked } : {}),
       };
     },
   };

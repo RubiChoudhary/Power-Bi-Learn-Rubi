@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -19,39 +20,32 @@ function VerifyEmailContent() {
 
   useEffect(() => {
     if (!token) return;
-    let cancelled = false;
+    const controller = new AbortController();
 
     (async () => {
       try {
-        const res = await fetch("/api/auth/verify-email", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-        const data = await res.json();
-        if (cancelled) return;
-
-        if (!res.ok) {
-          setStatus("error");
-          setMessage(
-            data?.error?.message || "Verification link is invalid or expired."
-          );
-          return;
-        }
+        await apiClient.post(
+          "/api/auth/verify-email",
+          { token },
+          { signal: controller.signal, skipUnauthorizedHandler: true }
+        );
+        if (controller.signal.aborted) return;
 
         setStatus("verified");
         setMessage("Your email address has been verified.");
         await refreshSession();
-      } catch {
-        if (!cancelled) {
+      } catch (err) {
+        if (!controller.signal.aborted) {
           setStatus("error");
-          setMessage("Network error while verifying email.");
+          setMessage(
+            getApiErrorMessage(err, "Verification link is invalid or expired.")
+          );
         }
       }
     })();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [token, refreshSession]);
 

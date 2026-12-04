@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { LevelBadge } from "@/components/common/LevelBadge";
+import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
+import type { NotificationPreferencesDto } from "@/types/engagement";
 
 interface InitialProfileUser {
   id: string;
@@ -69,18 +71,85 @@ export function ProfileClient({
   // Verification resend state
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
 
+  // Notification preferences state
+  const [notifPrefs, setNotifPrefs] =
+    useState<NotificationPreferencesDto | null>(null);
+  const [loadingPrefs, setLoadingPrefs] = useState(true);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefsMsg, setPrefsMsg] = useState<string | null>(null);
+  const [prefsErr, setPrefsErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiClient
+      .get<NotificationPreferencesDto>("/api/notification-preferences", {
+        signal: controller.signal,
+      })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setNotifPrefs(data);
+        setPrefsErr(null);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setPrefsErr(
+            getApiErrorMessage(err, "Unable to load notification preferences.")
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingPrefs(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  const handleSaveNotifPrefs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!notifPrefs || savingPrefs) return;
+    setSavingPrefs(true);
+    setPrefsMsg(null);
+    setPrefsErr(null);
+
+    try {
+      const res = await apiClient.request<NotificationPreferencesDto>(
+        "PATCH",
+        "/api/notification-preferences",
+        {
+          body: {
+            inAppToasts: notifPrefs.inAppToasts,
+            inAppAchievementAlerts: notifPrefs.inAppAchievementAlerts,
+            emailAchievementAlerts: notifPrefs.emailAchievementAlerts,
+            emailMilestoneAlerts: notifPrefs.emailMilestoneAlerts,
+            emailStreakReminders: notifPrefs.emailStreakReminders,
+            emailWeeklyDigest: notifPrefs.emailWeeklyDigest,
+            emailProductAnnouncements: notifPrefs.emailProductAnnouncements,
+          },
+        }
+      );
+      setNotifPrefs(res.data);
+      setPrefsMsg(res.message || "Notification preferences updated.");
+    } catch (err) {
+      setPrefsErr(
+        getApiErrorMessage(err, "Unable to save notification preferences.")
+      );
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
     setProfileMsg(null);
     setProfileErr(null);
     setSavingProfile(true);
 
     try {
-      const res = await fetch("/api/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
+      const res = await apiClient.request<unknown>("PATCH", "/api/profile", {
+        body: {
           name,
           bio: bio.trim() === "" ? null : bio,
           targetRole: targetRole.trim() === "" ? null : targetRole,
@@ -89,17 +158,12 @@ export function ProfileClient({
           timezone: timezone.trim() || "UTC",
           dailyGoalMinutes: Number(dailyGoalMinutes),
           preferredTrack: preferredTrack.trim() === "" ? null : preferredTrack,
-        }),
+        },
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setProfileErr(data?.error?.message || data?.message || "Failed to update profile.");
-        return;
-      }
-      setProfileMsg(data?.message || "Profile and preferences saved.");
+      setProfileMsg(res.message || "Profile and preferences saved.");
       await refreshSession();
-    } catch {
-      setProfileErr("Network error while saving profile.");
+    } catch (err) {
+      setProfileErr(getApiErrorMessage(err, "Failed to update profile."));
     } finally {
       setSavingProfile(false);
     }
@@ -107,32 +171,23 @@ export function ProfileClient({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingPw) return;
     setPwMsg(null);
     setPwErr(null);
     setSavingPw(true);
 
     try {
-      const res = await fetch("/api/auth/change-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          currentPassword,
-          newPassword,
-          confirmPassword,
-        }),
+      await apiClient.post("/api/auth/change-password", {
+        currentPassword,
+        newPassword,
+        confirmPassword,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setPwErr(data?.error?.message || "Failed to update password.");
-        return;
-      }
       setPwMsg("Password updated. Other active sessions were signed out.");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-    } catch {
-      setPwErr("Network error while updating password.");
+    } catch (err) {
+      setPwErr(getApiErrorMessage(err, "Failed to update password."));
     } finally {
       setSavingPw(false);
     }
@@ -141,15 +196,15 @@ export function ProfileClient({
   const handleResendVerify = async () => {
     setVerifyMsg(null);
     try {
-      const res = await fetch("/api/auth/resend-verification", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: initialUser.email }),
-      });
-      const data = await res.json();
+      const data = await apiClient.post<{ message?: string }>(
+        "/api/auth/resend-verification",
+        { email: initialUser.email }
+      );
       setVerifyMsg(data?.message || "Verification link requested.");
-    } catch {
-      setVerifyMsg("Unable to request verification email.");
+    } catch (err) {
+      setVerifyMsg(
+        getApiErrorMessage(err, "Unable to request verification email.")
+      );
     }
   };
 
@@ -445,6 +500,164 @@ export function ProfileClient({
           </button>
         </form>
       </div>
+
+      {/* Notification Preferences */}
+      <form
+        id="notifications"
+        onSubmit={handleSaveNotifPrefs}
+        className="card-surface p-6 space-y-4"
+      >
+        <div>
+          <h2 className="text-lg font-bold text-[#0B1F3A]">
+            Notification & Email Preferences
+          </h2>
+          <p className="text-xs text-slate-600 mt-0.5">
+            Control in-app achievement popups and optional learning emails separately.
+          </p>
+        </div>
+
+        {prefsErr && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+            {prefsErr}
+          </div>
+        )}
+        {prefsMsg && (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+            {prefsMsg}
+          </div>
+        )}
+
+        {loadingPrefs || !notifPrefs ? (
+          <p className="text-xs text-slate-500">
+            Loading notification preferences...
+          </p>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2.5 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  In-App Notifications
+                </p>
+                <label className="flex items-start gap-2.5 text-xs text-[#0B1F3A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={notifPrefs.inAppToasts}
+                    onChange={(e) =>
+                      setNotifPrefs({
+                        ...notifPrefs,
+                        inAppToasts: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                  />
+                  <span>
+                    <strong>Achievement unlock popups</strong>
+                    <span className="block text-[11px] text-slate-500">
+                      Show non-intrusive toast banners when you unlock a badge
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2.5 text-xs text-[#0B1F3A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={notifPrefs.inAppAchievementAlerts}
+                    onChange={(e) =>
+                      setNotifPrefs({
+                        ...notifPrefs,
+                        inAppAchievementAlerts: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                  />
+                  <span>
+                    <strong>Achievement feed alerts</strong>
+                    <span className="block text-[11px] text-slate-500">
+                      Record achievement badges in your header notifications inbox
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <div className="space-y-2.5 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Email Notifications
+                </p>
+                {(
+                  [
+                    [
+                      "emailAchievementAlerts",
+                      "Achievement unlocked emails",
+                      "Receive an email when a new milestone badge unlocks",
+                    ],
+                    [
+                      "emailMilestoneAlerts",
+                      "Learning & streak milestone emails",
+                      "Celebrate 3-day, 7-day, and 30-day learning streaks",
+                    ],
+                    [
+                      "emailStreakReminders",
+                      "Streak reminder emails",
+                      "Optional reminders when a streak milestone approaches",
+                    ],
+                    [
+                      "emailWeeklyDigest",
+                      "Weekly progress digest",
+                      "Summary of completed topics and portfolio milestones",
+                    ],
+                    [
+                      "emailProductAnnouncements",
+                      "Curriculum & product announcements",
+                      "New subjects, interview questions, or portfolio projects",
+                    ],
+                  ] as const
+                ).map(([key, label, hint]) => (
+                  <label
+                    key={key}
+                    className="flex items-start gap-2.5 text-xs text-[#0B1F3A] cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={notifPrefs[key]}
+                      onChange={(e) =>
+                        setNotifPrefs({
+                          ...notifPrefs,
+                          [key]: e.target.checked,
+                        })
+                      }
+                      className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                    />
+                    <span>
+                      <strong>{label}</strong>
+                      <span className="block text-[11px] text-slate-500">
+                        {hint}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between gap-3 text-xs text-slate-700">
+              <span>
+                <strong>Essential account &amp; security emails</strong> (email
+                verification, password resets, and security alerts) are always
+                enabled.
+              </span>
+              <span className="text-[11px] font-bold text-slate-500 shrink-0">
+                Required
+              </span>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingPrefs}
+              className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {savingPrefs ? "Saving preferences..." : "Save Notification Preferences"}
+            </button>
+          </>
+        )}
+      </form>
     </div>
   );
 }

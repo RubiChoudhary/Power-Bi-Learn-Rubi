@@ -19,6 +19,8 @@ import {
   mapChallengeToPublicDto,
 } from "@/repositories/practice.repository";
 import type { PaginationMeta } from "@/types/curriculum";
+import type { LearningEngagementEvent } from "@/services/engagementEventHub";
+import type { UnlockedAchievementNoticeDto } from "@/types/engagement";
 
 export function evaluatePracticeAnswer(input: {
   challenge: InternalPracticeChallengeRecord;
@@ -89,12 +91,16 @@ export function createPracticeService(deps: {
   repo: PracticeRepository;
   getUserTimezone?: (userId: string) => Promise<string>;
   onMutate?: () => void;
+  onLearningEvent?: (
+    event: LearningEngagementEvent
+  ) => Promise<UnlockedAchievementNoticeDto[]>;
   nowProvider?: () => Date;
 }) {
   const {
     repo,
     getUserTimezone = async () => "UTC",
     onMutate,
+    onLearningEvent,
     nowProvider = () => new Date(),
   } = deps;
 
@@ -171,7 +177,7 @@ export function createPracticeService(deps: {
       const shouldRecordActivity =
         (evaluated.isCorrect && !summary.solved) || summary.attemptsCount === 0;
 
-      return repo.createSubmissionTx({
+      const created = await repo.createSubmissionTx({
         userId: input.userId,
         challenge,
         attemptNumber: summary.attemptsCount + 1,
@@ -185,6 +191,22 @@ export function createPracticeService(deps: {
         now,
         shouldRecordActivity,
       });
+
+      if (onLearningEvent) {
+        const unlocked = await onLearningEvent({
+          type: "PRACTICE_SUBMITTED",
+          userId: input.userId,
+          challengeId: challenge.id,
+          challengeSlug: challenge.slug,
+          challengeTitle: challenge.title,
+          isCorrect: evaluated.isCorrect,
+        });
+        if (unlocked.length > 0) {
+          return { ...created, newlyUnlockedAchievements: unlocked };
+        }
+      }
+
+      return created;
     },
 
     async listUserSubmissions(

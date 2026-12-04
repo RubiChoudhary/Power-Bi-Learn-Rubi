@@ -1,6 +1,12 @@
 import React, { Suspense } from "react";
+import type { Metadata } from "next";
 import { requirePageAuth } from "@/server/auth/guards";
 import { ProfileClient } from "@/components/auth/ProfileClient";
+
+export const metadata: Metadata = {
+  title: "Profile & Settings",
+  robots: { index: false, follow: false },
+};
 
 async function ProfileServerGate() {
   const user = await requirePageAuth("/profile");

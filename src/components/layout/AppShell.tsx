@@ -14,7 +14,9 @@ import {
 } from "@/components/common/Icons";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { useAuth } from "@/context/AuthContext";
+import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import { LevelBadge } from "@/components/common/LevelBadge";
+import { NotificationBell } from "@/components/layout/NotificationBell";
 import type { LessonSummaryDto, SubjectSummaryDto } from "@/types/curriculum";
 
 const NAV_ITEMS = [
@@ -113,9 +115,25 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { progress, streak, syncNotice, syncError, dismissSyncNotice } =
-    useLearningProgress();
-  const { user, isLoading: authLoading, logout } = useAuth();
+  const {
+    progress,
+    streak,
+    syncNotice,
+    syncError,
+    migrationFailed,
+    isSyncing,
+    achievementToasts,
+    dismissSyncNotice,
+    dismissAchievementToast,
+    retryMigration,
+  } = useLearningProgress();
+  const {
+    user,
+    isLoading: authLoading,
+    sessionExpiredNotice,
+    dismissSessionExpiredNotice,
+    logout,
+  } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
@@ -126,19 +144,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/subjects?limit=50&sort=order&order=asc")
-      .then(async (res) => {
-        if (!res.ok) return null;
-        const json = await res.json();
-        return json?.success ? (json.data as SubjectSummaryDto[]) : null;
+    const controller = new AbortController();
+    apiClient
+      .get<SubjectSummaryDto[]>("/api/subjects?limit=50&sort=order&order=asc", {
+        signal: controller.signal,
+        skipUnauthorizedHandler: true,
       })
       .then((data) => {
-        if (!cancelled && data) setSubjects(data);
+        if (!controller.signal.aborted && Array.isArray(data)) {
+          setSubjects(data);
+        }
       })
       .catch(() => {});
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -146,33 +165,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const q = searchQuery.trim();
     if (!q) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(
-          `/api/lessons?search=${encodeURIComponent(q)}&limit=7&sort=order&order=asc`
+        const data = await apiClient.get<LessonSummaryDto[]>(
+          `/api/lessons?search=${encodeURIComponent(q)}&limit=7&sort=order&order=asc`,
+          { signal: controller.signal, skipUnauthorizedHandler: true }
         );
-        const json = await res.json();
-        if (cancelled) return;
-        if (!res.ok || !json.success) {
-          setSearchError(json?.error?.message || "Search failed.");
-          setSearchResults([]);
-          return;
-        }
-        setSearchResults(json.data as LessonSummaryDto[]);
+        if (controller.signal.aborted) return;
+        setSearchResults(Array.isArray(data) ? data : []);
         setSearchError(null);
-      } catch {
-        if (!cancelled) {
-          setSearchError("Network error during search.");
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setSearchError(getApiErrorMessage(err, "Search failed."));
           setSearchResults([]);
         }
       } finally {
-        if (!cancelled) setSearchLoading(false);
+        if (!controller.signal.aborted) setSearchLoading(false);
       }
     }, 220);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [searchQuery]);
@@ -432,6 +446,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="w-24 h-8 rounded-xl bg-slate-100 animate-pulse" />
             ) : user ? (
               <div className="flex items-center gap-2">
+                <NotificationBell />
                 {(user.role === "CONTENT_EDITOR" || user.role === "ADMIN") && (
                   <Link
                     href="/editor"
@@ -489,6 +504,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Page Body */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+          {sessionExpiredNotice && (
+            <div
+              className="mb-4 px-4 py-2.5 rounded-xl border bg-amber-50 border-amber-200 text-amber-900 text-xs font-medium flex items-center justify-between gap-3"
+              role="alert"
+            >
+              <span>{sessionExpiredNotice}</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <Link
+                  href="/login"
+                  className="text-[11px] font-bold text-[#0B1F3A] underline"
+                >
+                  Sign In
+                </Link>
+                <button
+                  type="button"
+                  onClick={dismissSessionExpiredNotice}
+                  className="text-[11px] font-bold underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
           {(syncNotice || syncError) && (
             <div
               className={`mb-4 px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
@@ -499,13 +537,67 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               role="status"
             >
               <span>{syncError ?? syncNotice}</span>
-              <button
-                type="button"
-                onClick={dismissSyncNotice}
-                className="text-[11px] font-bold underline shrink-0"
-              >
-                Dismiss
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                {migrationFailed && (
+                  <button
+                    type="button"
+                    disabled={isSyncing}
+                    onClick={() => void retryMigration()}
+                    className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#0B1F3A] text-white disabled:opacity-50"
+                  >
+                    {isSyncing ? "Retrying..." : "Retry Sync"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={dismissSyncNotice}
+                  className="text-[11px] font-bold underline shrink-0"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+          {achievementToasts.length > 0 && (
+            <div className="mb-4 space-y-2" role="status" aria-live="polite">
+              {achievementToasts.map((ach) => (
+                <div
+                  key={ach.id}
+                  className="px-4 py-3 rounded-2xl border border-emerald-300 bg-emerald-50/95 shadow-sm flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold shrink-0"
+                      style={{ backgroundColor: ach.badgeColor || "#10B981" }}
+                    >
+                      ★
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#0B1F3A] truncate">
+                        Achievement Unlocked: {ach.title}
+                      </p>
+                      <p className="text-[11px] text-emerald-800 truncate">
+                        {ach.criteriaText} (+{ach.points} pts)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <Link
+                      href={`/achievements?highlight=${encodeURIComponent(ach.slug)}`}
+                      className="text-xs font-bold text-emerald-700 hover:underline"
+                    >
+                      View
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => dismissAchievementToast(ach.id)}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-700"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
           {children}

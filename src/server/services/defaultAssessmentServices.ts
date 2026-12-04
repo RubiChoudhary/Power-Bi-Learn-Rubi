@@ -7,6 +7,7 @@ import { createPrismaPracticeRepository } from "@/repositories/practice.reposito
 import { createQuizService } from "@/services/quiz.service";
 import { createPracticeService } from "@/services/practice.service";
 import { profileService } from "@/server/services/defaultLearnerServices";
+import { emitLearningEvent } from "@/server/services/defaultEngagementServices";
 
 function invalidateAssessmentCache() {
   try {
@@ -32,10 +33,12 @@ export const quizService = createQuizService({
   repo: quizRepo,
   getUserTimezone,
   onMutate: invalidateAssessmentCache,
+  onLearningEvent: emitLearningEvent,
 });
 
 export const practiceService = createPracticeService({
   repo: practiceRepo,
   getUserTimezone,
   onMutate: invalidateAssessmentCache,
+  onLearningEvent: emitLearningEvent,
 });

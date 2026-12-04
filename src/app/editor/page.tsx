@@ -1,8 +1,14 @@
 import React, { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Role } from "@prisma/client";
 import { requirePageRole } from "@/server/auth/guards";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "Editor Workspace",
+  robots: { index: false, follow: false },
+};
 
 async function EditorServerGate() {
   const user = await requirePageRole(

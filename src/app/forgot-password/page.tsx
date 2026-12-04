@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -11,27 +12,23 @@ export default function ForgotPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setMessage(null);
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error?.message || "Unable to process request.");
-        return;
-      }
+      const data = await apiClient.post<{ message?: string }>(
+        "/api/auth/forgot-password",
+        { email },
+        { skipUnauthorizedHandler: true }
+      );
       setMessage(
         data?.message ||
           "If an active account exists for this email, a password reset link has been sent."
       );
-    } catch {
-      setError("Network error. Please try again.");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to process request."));
     } finally {
       setSubmitting(false);
     }

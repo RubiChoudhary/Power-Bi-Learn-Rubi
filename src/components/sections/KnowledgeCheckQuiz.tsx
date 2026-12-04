@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { IconCheck } from "@/components/common/Icons";
+import type { UnlockedAchievementNoticeDto } from "@/types/engagement";
 import type { LessonQuizPublicDto } from "@/types/curriculum";
 import type {
   QuizAttemptDetailDto,
@@ -26,6 +28,8 @@ export function KnowledgeCheckQuiz({
   existingScore,
 }: KnowledgeCheckQuizProps) {
   const { user, refreshSession } = useAuth();
+  const { pushUnlockedAchievements, bumpEngagementRefresh } =
+    useLearningProgress();
 
   const [quizMeta, setQuizMeta] = useState<QuizDetailPublicDto | null>(null);
   const [activeAttempt, setActiveAttempt] = useState<QuizAttemptStartDto | null>(
@@ -235,6 +239,13 @@ export function KnowledgeCheckQuiz({
       const detail = submitJson.data as QuizAttemptDetailDto;
       setSubmittedResult(detail);
       onScoreSubmit(detail.score, detail.maxScore || detail.totalQuestions);
+      const unlocked = (
+        submitJson.data as {
+          newlyUnlockedAchievements?: UnlockedAchievementNoticeDto[];
+        }
+      )?.newlyUnlockedAchievements;
+      pushUnlockedAchievements(unlocked);
+      bumpEngagementRefresh();
       await loadQuizAndHistory();
     } catch {
       setError("Network error while submitting quiz.");

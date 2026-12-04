@@ -21,6 +21,11 @@ export interface AuthServiceDeps {
   prisma: PrismaClient;
   email: EmailProvider;
   requireEmailVerification?: () => boolean;
+  onWelcome?: (input: {
+    userId: string;
+    name: string;
+    sendWelcomeEmail: boolean;
+  }) => Promise<void>;
 }
 
 export function defaultRequireEmailVerification(): boolean {
@@ -48,6 +53,25 @@ export function createAuthService(deps: AuthServiceDeps) {
       };
       emailDelivery: EmailSendResult;
     }> {
+      const platformCfg = await (
+        prisma as unknown as {
+          systemSetting?: {
+            findUnique: (args: {
+              where: { key: string };
+            }) => Promise<{ value: unknown } | null>;
+          };
+        }
+      ).systemSetting?.findUnique({ where: { key: "platform_config" } });
+      const cfgVal = platformCfg?.value as
+        | { publicRegistrationEnabled?: boolean }
+        | undefined;
+      if (cfgVal && cfgVal.publicRegistrationEnabled === false) {
+        throw new ForbiddenError(
+          "Public registration is currently disabled by platform administrators.",
+          "REGISTRATION_DISABLED"
+        );
+      }
+
       const normalizedEmail = input.email.trim().toLowerCase();
       const existing = await prisma.user.findUnique({
         where: { email: normalizedEmail },
@@ -115,6 +139,18 @@ export function createAuthService(deps: AuthServiceDeps) {
         rawToken
       );
 
+      if (deps.onWelcome) {
+        try {
+          await deps.onWelcome({
+            userId: createdUser.id,
+            name: createdUser.name,
+            sendWelcomeEmail: !mustVerifyEmail(),
+          });
+        } catch {
+          // Non-fatal welcome hook
+        }
+      }
+
       return { user: createdUser, emailDelivery };
     },
 
@@ -123,6 +159,25 @@ export function createAuthService(deps: AuthServiceDeps) {
       password: string;
       ipAddress?: string;
     }) {
+      const platformCfg = await (
+        prisma as unknown as {
+          systemSetting?: {
+            findUnique: (args: {
+              where: { key: string };
+            }) => Promise<{ value: unknown } | null>;
+          };
+        }
+      ).systemSetting?.findUnique({ where: { key: "platform_config" } });
+      const cfgVal = platformCfg?.value as
+        | { publicRegistrationEnabled?: boolean }
+        | undefined;
+      if (cfgVal && cfgVal.publicRegistrationEnabled === false) {
+        throw new ForbiddenError(
+          "Public registration is currently disabled by platform administrators.",
+          "REGISTRATION_DISABLED"
+        );
+      }
+
       const normalizedEmail = input.email.trim().toLowerCase();
       const user = await prisma.user.findUnique({
         where: { email: normalizedEmail },
@@ -199,7 +254,14 @@ export function createAuthService(deps: AuthServiceDeps) {
       const record = await prisma.emailVerificationToken.findUnique({
         where: { tokenHash },
         include: {
-          user: { select: { id: true, emailVerifiedAt: true, deletedAt: true } },
+          user: {
+            select: {
+              id: true,
+              name: true,
+              emailVerifiedAt: true,
+              deletedAt: true,
+            },
+          },
         },
       });
 
@@ -236,6 +298,18 @@ export function createAuthService(deps: AuthServiceDeps) {
           },
         }),
       ]);
+
+      if (deps.onWelcome) {
+        try {
+          await deps.onWelcome({
+            userId: record.userId,
+            name: record.user.name,
+            sendWelcomeEmail: true,
+          });
+        } catch {
+          // Non-fatal welcome hook
+        }
+      }
 
       return { verified: true, emailVerifiedAt: verifiedAt };
     },
@@ -598,6 +672,22 @@ export function createAuthService(deps: AuthServiceDeps) {
         }
       }
 
+      const roleChanging = input.role !== undefined && input.role !== target.role;
+      if (input.actorAdminId === target.id) {
+        if (roleChanging) {
+          throw new ForbiddenError(
+            "Administrators cannot change their own role through user management.",
+            "SELF_ROLE_CHANGE_FORBIDDEN"
+          );
+        }
+        if (input.status === AccountStatus.SUSPENDED) {
+          throw new ForbiddenError(
+            "Administrators cannot suspend their own account.",
+            "SELF_SUSPEND_FORBIDDEN"
+          );
+        }
+      }
+
       const now = new Date();
       const updated = await prisma.$transaction(async (tx) => {
         const user = await tx.user.update({
@@ -615,7 +705,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           },
         });
 
-        if (input.status === AccountStatus.SUSPENDED) {
+        if (input.status === AccountStatus.SUSPENDED || roleChanging) {
           await tx.session.updateMany({
             where: { userId: target.id, revokedAt: null },
             data: { revokedAt: now },

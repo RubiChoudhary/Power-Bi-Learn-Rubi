@@ -11,6 +11,7 @@ import type {
   PracticeSubmissionDto,
 } from "@/types/assessment";
 import type { PracticeTrack } from "@prisma/client";
+import type { UnlockedAchievementNoticeDto } from "@/types/engagement";
 
 const TRACK_FILTERS: { label: string; value: "ALL" | PracticeTrack }[] = [
   { label: "All", value: "ALL" },
@@ -24,7 +25,12 @@ const TRACK_FILTERS: { label: string; value: "ALL" | PracticeTrack }[] = [
 
 export default function PracticeZonePage() {
   const { user, refreshSession } = useAuth();
-  const { progress, markChallengeSolved } = useLearningProgress();
+  const {
+    progress,
+    markChallengeSolved,
+    pushUnlockedAchievements,
+    bumpEngagementRefresh,
+  } = useLearningProgress();
 
   const [activeTrack, setActiveTrack] = useState<"ALL" | PracticeTrack>("ALL");
   const [challenges, setChallenges] = useState<PracticeChallengePublicDto[]>(
@@ -208,8 +214,15 @@ export default function PracticeZonePage() {
       }
 
       const sub = json.data as PracticeSubmissionDto;
+      const unlocked = (
+        json.data as {
+          newlyUnlockedAchievements?: UnlockedAchievementNoticeDto[];
+        }
+      )?.newlyUnlockedAchievements;
       if (sub.isCorrect) {
         markChallengeSolved(challenge.slug);
+        pushUnlockedAchievements(unlocked);
+        bumpEngagementRefresh();
         setFeedback((prev) => ({
           ...prev,
           [challenge.id]: {

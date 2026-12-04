@@ -103,6 +103,7 @@ export interface LessonResourceDto {
 
 export interface LessonInterviewQuestionDto {
   id: string;
+  dbId: string;
   question: string;
   difficulty: DifficultyLevel;
   category: InterviewCategory;
@@ -112,9 +113,7 @@ export interface LessonInterviewQuestionDto {
   followUpTip?: string;
   quickCheck?: {
     prompt: string;
-    options: string[];
-    correctIndex: number;
-    explanation: string;
+    options: { id: string; label: string }[];
   };
 }
 
