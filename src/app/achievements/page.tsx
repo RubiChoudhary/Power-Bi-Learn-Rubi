@@ -29,6 +29,7 @@ export default function AchievementsPage() {
     if (progress.completedProjects.length >= 1) set.add("portfolio-builder");
     if (pbiDaxDone >= 3) set.add("powerbi-explorer");
     if (sqlDone >= 3) set.add("sql-querier");
+    if ((progress.practicedInterviews?.length ?? 0) >= 10) set.add("interview-ready");
     return set;
   }, [completedCount, quizzesPassed, progress]);
 
@@ -71,7 +72,7 @@ export default function AchievementsPage() {
       </div>
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div className="card-surface p-4">
           <p className="text-xs text-slate-500 font-medium">Lessons Completed</p>
           <p className="text-2xl font-bold text-[#0B1F3A] mt-1">
@@ -85,6 +86,12 @@ export default function AchievementsPage() {
         <div className="card-surface p-4">
           <p className="text-xs text-slate-500 font-medium">Practice Solved</p>
           <p className="text-2xl font-bold text-indigo-600 mt-1">{progress.solvedChallenges.length}</p>
+        </div>
+        <div className="card-surface p-4">
+          <p className="text-xs text-slate-500 font-medium">Interview Practised</p>
+          <p className="text-2xl font-bold text-violet-600 mt-1">
+            {progress.practicedInterviews?.length ?? 0}
+          </p>
         </div>
         <div className="card-surface p-4">
           <p className="text-xs text-slate-500 font-medium">Projects Done</p>

@@ -126,6 +126,7 @@ export default function DashboardPage() {
     if (progress.completedProjects.length >= 1) unlockedIds.add("portfolio-builder");
     if (pbiDaxDone >= 3) unlockedIds.add("powerbi-explorer");
     if (sqlDone >= 3) unlockedIds.add("sql-querier");
+    if ((progress.practicedInterviews?.length ?? 0) >= 10) unlockedIds.add("interview-ready");
     return unlockedIds;
   }, [
     completedCount,
@@ -133,6 +134,7 @@ export default function DashboardPage() {
     progress.solvedChallenges.length,
     progress.completedProjects.length,
     progress.completedLessons,
+    progress.practicedInterviews?.length,
   ]);
 
   const currentFact = DATA_FACTS[factIdx % DATA_FACTS.length];
@@ -168,7 +170,7 @@ export default function DashboardPage() {
               </div>
               <p className="text-2xl font-bold text-white">{totalTopics} Lessons</p>
               <p className="text-[11px] text-slate-300 mt-0.5">
-                + 8 Portfolio Projects & Quizzes
+                + 8 Projects, Quizzes &amp; Interview Prep
               </p>
               {/* Clean SVG Sparkline */}
               <svg viewBox="0 0 180 44" className="w-full h-11 mt-3 overflow-visible">
@@ -376,9 +378,14 @@ export default function DashboardPage() {
                 Build confidence step by step—no rush
               </p>
             </div>
-            <Link href="/practice" className="text-xs font-semibold text-emerald-600 hover:underline">
-              Try Practice Zone →
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link href="/interviews" className="text-xs font-semibold text-violet-700 hover:underline">
+                Interview Prep →
+              </Link>
+              <Link href="/practice" className="text-xs font-semibold text-emerald-600 hover:underline">
+                Try Practice Zone →
+              </Link>
+            </div>
           </div>
 
           <div className="space-y-4">
@@ -544,7 +551,7 @@ export default function DashboardPage() {
           <div>
             <h2 className="text-lg font-bold text-[#0B1F3A]">All 10 Learning Subjects</h2>
             <p className="text-xs text-slate-500">
-              Every topic includes simple explanations, visuals, real-world examples, and quizzes
+              Every topic includes simple explanations, visuals, real-world examples, quizzes, and interview questions
             </p>
           </div>
           <Link href="/library" className="text-xs font-semibold text-emerald-600 hover:underline">

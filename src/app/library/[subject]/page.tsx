@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getSubjectById } from "@/data/subjects";
@@ -11,7 +11,7 @@ import { LevelBadge } from "@/components/common/LevelBadge";
 import { IconCheck, SubjectIcon } from "@/components/common/Icons";
 import { DifficultyLevel } from "@/utils/types";
 
-export default function SubjectPage() {
+function SubjectPageContent() {
   const params = useParams<{ subject: string }>();
   const subjectId = params.subject;
   const subject = getSubjectById(subjectId);
@@ -99,6 +99,12 @@ export default function SubjectPage() {
             <p className="text-xs text-slate-600 mt-2.5">
               {completedCount} of {lessons.length} topics completed
             </p>
+            <Link
+              href={`/interviews?subject=${subject.id}`}
+              className="mt-4 inline-flex items-center justify-center w-full px-3.5 py-2 rounded-xl text-xs font-bold bg-violet-600 text-white hover:bg-violet-700 transition-colors"
+            >
+              {subject.shortTitle} Interview Questions →
+            </Link>
           </div>
         </div>
       </div>
@@ -182,5 +188,19 @@ export default function SubjectPage() {
         })}
       </div>
     </div>
+  );
+}
+
+export default function SubjectPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="card-surface p-8 text-center text-sm text-slate-500">
+          Loading subject...
+        </div>
+      }
+    >
+      <SubjectPageContent />
+    </Suspense>
   );
 }

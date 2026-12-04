@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getProjectBySlug } from "@/data/projects";
@@ -9,7 +9,7 @@ import { downloadCsv } from "@/utils/formatters";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { IconCheck } from "@/components/common/Icons";
 
-export default function ProjectDetailPage() {
+function ProjectDetailContent() {
   const params = useParams<{ slug: string }>();
   const project = getProjectBySlug(params.slug);
   const { progress, toggleProjectComplete } = useLearningProgress();
@@ -222,5 +222,19 @@ export default function ProjectDetailPage() {
         </ul>
       </section>
     </div>
+  );
+}
+
+export default function ProjectDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="card-surface p-8 text-center text-sm text-slate-500">
+          Loading project...
+        </div>
+      }
+    >
+      <ProjectDetailContent />
+    </Suspense>
   );
 }

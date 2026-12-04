@@ -13,6 +13,7 @@ interface LearningContextValue {
   recordQuizScore: (lessonKey: string, score: number, total: number) => void;
   markChallengeSolved: (challengeId: string) => void;
   toggleProjectComplete: (slug: string) => void;
+  toggleInterviewPracticed: (questionId: string) => void;
   resetProgress: () => void;
 }
 
@@ -25,6 +26,7 @@ export const LearningContext = createContext<LearningContextValue>({
   recordQuizScore: () => {},
   markChallengeSolved: () => {},
   toggleProjectComplete: () => {},
+  toggleInterviewPracticed: () => {},
   resetProgress: () => {},
 });
 
@@ -158,6 +160,23 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     [updateAndPersist]
   );
 
+  const toggleInterviewPracticed = useCallback(
+    (questionId: string) => {
+      updateAndPersist((prev) => {
+        const list = prev.practicedInterviews || [];
+        const exists = list.includes(questionId);
+        const practicedInterviews = exists
+          ? list.filter((id) => id !== questionId)
+          : [...list, questionId];
+        return {
+          ...prev,
+          practicedInterviews,
+        };
+      });
+    },
+    [updateAndPersist]
+  );
+
   const resetProgress = useCallback(() => {
     const fresh = progressService.reset();
     setProgress(fresh);
@@ -174,6 +193,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         recordQuizScore,
         markChallengeSolved,
         toggleProjectComplete,
+        toggleInterviewPracticed,
         resetProgress,
       }}
     >

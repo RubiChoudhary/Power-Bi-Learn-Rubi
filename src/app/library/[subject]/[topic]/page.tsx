@@ -1,16 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getSubjectById } from "@/data/subjects";
 import { getAdjacentLessons, getLessonBySlug, getLessonsBySubject } from "@/data/lessons";
+import { getInterviewQuestionsForLesson } from "@/data/interviewQuestions";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { makeLessonKey } from "@/utils/formatters";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { VisualDiagram } from "@/components/sections/VisualDiagram";
 import { InteractiveActivityBox } from "@/components/sections/InteractiveActivityBox";
 import { KnowledgeCheckQuiz } from "@/components/sections/KnowledgeCheckQuiz";
+import { InterviewQuestionsSection } from "@/components/sections/InterviewQuestionsSection";
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -18,7 +20,7 @@ import {
   IconCheck,
 } from "@/components/common/Icons";
 
-export default function LessonPage() {
+function LessonPageContent() {
   const params = useParams<{ subject: string; topic: string }>();
   const subjectId = params.subject;
   const slug = params.topic;
@@ -34,6 +36,7 @@ export default function LessonPage() {
     toggleComplete,
     toggleSaved,
     recordQuizScore,
+    toggleInterviewPracticed,
   } = useLearningProgress();
 
   const [showHint, setShowHint] = useState(false);
@@ -62,6 +65,7 @@ export default function LessonPage() {
   const isCompleted = progress.completedLessons.includes(lessonKey);
   const isSaved = progress.savedLessons.includes(lessonKey);
   const existingScore = progress.quizScores[lessonKey];
+  const interviewQuestions = getInterviewQuestionsForLesson(subjectId, slug);
 
   const related =
     lesson.relatedSlugs && lesson.relatedSlugs.length > 0
@@ -155,6 +159,7 @@ export default function LessonPage() {
             { href: "#mistakes", label: "Mistakes" },
             { href: "#practice", label: "Practice" },
             { href: "#quiz", label: "Quiz" },
+            { href: "#interview", label: "Interview" },
           ].map((item) => (
             <a
               key={item.href}
@@ -408,6 +413,17 @@ export default function LessonPage() {
         />
       </section>
 
+      {/* 10. Interview Questions */}
+      {interviewQuestions.length > 0 && (
+        <section id="interview" className="scroll-mt-20">
+          <InterviewQuestionsSection
+            questions={interviewQuestions}
+            practicedIds={progress.practicedInterviews || []}
+            onTogglePracticed={toggleInterviewPracticed}
+          />
+        </section>
+      )}
+
       {/* 10. Key Takeaways */}
       <section className="rounded-2xl bg-[#0B1F3A] text-white p-6">
         <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
@@ -491,5 +507,19 @@ export default function LessonPage() {
         )}
       </nav>
     </div>
+  );
+}
+
+export default function LessonPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="card-surface p-8 text-center text-sm text-slate-500">
+          Loading lesson...
+        </div>
+      }
+    >
+      <LessonPageContent />
+    </Suspense>
   );
 }

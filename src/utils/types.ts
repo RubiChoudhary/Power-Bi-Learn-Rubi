@@ -32,6 +32,27 @@ export interface QuizQuestion {
   explanation: string;
 }
 
+export type InterviewCategory = "Conceptual" | "Scenario" | "Technical" | "Behavioral";
+
+export interface InterviewQuickCheck {
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface InterviewQuestion {
+  id: string;
+  question: string;
+  difficulty: DifficultyLevel;
+  category: InterviewCategory;
+  whatInterviewerLooksFor: string;
+  sampleAnswer: string;
+  keyPoints: string[];
+  followUpTip?: string;
+  quickCheck?: InterviewQuickCheck;
+}
+
 export interface PracticalExample {
   title: string;
   language: "excel" | "sql" | "python" | "dax" | "powerbi" | "concept";
@@ -159,5 +180,6 @@ export interface LearnerProgress {
   quizScores: Record<string, { score: number; total: number; passed: boolean }>;
   solvedChallenges: string[];
   completedProjects: string[];
+  practicedInterviews: string[];
   lastVisitedKey: string | null;
 }

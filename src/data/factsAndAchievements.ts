@@ -95,4 +95,11 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     badgeColor: "#0284C7",
     criteriaText: "Complete 3 SQL lessons",
   },
+  {
+    id: "interview-ready",
+    title: "Interview Ready",
+    description: "Practice at least 10 Data Analyst interview questions.",
+    badgeColor: "#7C3AED",
+    criteriaText: "Practice 10 interview questions",
+  },
 ];

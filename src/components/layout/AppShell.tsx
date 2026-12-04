@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   IconBook,
   IconBriefcase,
   IconHome,
+  IconInterview,
   IconSearch,
   IconTerminal,
 } from "@/components/common/Icons";
@@ -20,12 +21,97 @@ const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: IconHome },
   { href: "/library", label: "Learning Library", icon: IconBook },
   { href: "/practice", label: "Practice Zone", icon: IconTerminal },
+  { href: "/interviews", label: "Interview Prep", icon: IconInterview },
   { href: "/projects", label: "Portfolio Projects", icon: IconBriefcase },
   { href: "/achievements", label: "Achievements", icon: IconAward },
 ];
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function DesktopNavLinks() {
   const pathname = usePathname();
+  return (
+    <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
+      {NAV_ITEMS.map((item) => {
+        const Icon = item.icon;
+        const active =
+          item.href === "/"
+            ? pathname === "/"
+            : pathname.startsWith(item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+              active
+                ? "bg-emerald-500 text-white shadow-sm"
+                : "text-slate-300 hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            <Icon className="w-4 h-4 shrink-0" />
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+
+      <div className="pt-6 px-2">
+        <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">
+          Subjects (Self-Paced)
+        </p>
+        <div className="space-y-0.5">
+          {SUBJECTS.map((sub) => {
+            const active = pathname.startsWith(`/library/${sub.id}`);
+            return (
+              <Link
+                key={sub.id}
+                href={`/library/${sub.id}`}
+                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                  active
+                    ? "bg-white/15 text-white font-semibold"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                }`}
+              >
+                <span className="truncate">{sub.shortTitle}</span>
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: sub.accentColor }}
+                />
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
+  const pathname = usePathname();
+  return (
+    <nav className="mt-4 space-y-1">
+      {NAV_ITEMS.map((item) => {
+        const Icon = item.icon;
+        const active =
+          item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium ${
+              active
+                ? "bg-emerald-500 text-white"
+                : "text-slate-300 hover:bg-white/10"
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { progress } = useLearningProgress();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -63,57 +149,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                  active
-                    ? "bg-emerald-500 text-white shadow-sm"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-
-          <div className="pt-6 px-2">
-            <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">
-              Subjects (Self-Paced)
-            </p>
-            <div className="space-y-0.5">
-              {SUBJECTS.map((sub) => {
-                const active = pathname.startsWith(`/library/${sub.id}`);
-                return (
-                  <Link
-                    key={sub.id}
-                    href={`/library/${sub.id}`}
-                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
-                      active
-                        ? "bg-white/15 text-white font-semibold"
-                        : "text-slate-300 hover:bg-white/5 hover:text-white"
-                    }`}
-                  >
-                    <span className="truncate">{sub.shortTitle}</span>
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: sub.accentColor }}
-                    />
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        </nav>
+        <Suspense fallback={<div className="flex-1" />}>
+          <DesktopNavLinks />
+        </Suspense>
 
         <div className="p-4 m-3 rounded-xl bg-white/5 border border-white/10">
           <div className="flex items-center justify-between text-xs mb-1.5">
@@ -156,28 +194,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ✕
               </button>
             </div>
-            <nav className="mt-4 space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active =
-                  item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium ${
-                      active
-                        ? "bg-emerald-500 text-white"
-                        : "text-slate-300 hover:bg-white/10"
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
+            <Suspense fallback={null}>
+              <MobileNavLinks onNavigate={() => setMobileOpen(false)} />
+            </Suspense>
           </aside>
         </div>
       )}

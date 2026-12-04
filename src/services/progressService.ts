@@ -10,6 +10,7 @@ export const DEFAULT_PROGRESS: LearnerProgress = {
   quizScores: {},
   solvedChallenges: [],
   completedProjects: [],
+  practicedInterviews: [],
   lastVisitedKey: null,
 };
 
@@ -28,6 +29,9 @@ export const progressService = {
       return {
         ...DEFAULT_PROGRESS,
         ...parsed,
+        practicedInterviews: Array.isArray(parsed.practicedInterviews)
+          ? parsed.practicedInterviews
+          : [],
       };
     } catch {
       return DEFAULT_PROGRESS;
