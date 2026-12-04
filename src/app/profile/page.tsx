@@ -16,6 +16,7 @@ async function ProfileServerGate() {
         emailVerifiedAt: user.emailVerifiedAt
           ? user.emailVerifiedAt.toISOString()
           : null,
+        createdAt: user.createdAt.toISOString(),
         profile: user.profile,
         preference: user.preference,
       }}

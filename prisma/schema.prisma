@@ -71,6 +71,8 @@ enum InterviewAttemptMode {
 enum AttemptStatus {
   IN_PROGRESS
   SUBMITTED
+  EXPIRED
+  ABANDONED
 }
 
 enum DataSource {
@@ -111,6 +113,28 @@ enum AchievementRuleType {
   SUBJECT_LESSONS_COMPLETED
 }
 
+enum LearningActivityType {
+  LESSON_STARTED
+  LESSON_RESUMED
+  LESSON_COMPLETED
+  BOOKMARK_ADDED
+  BOOKMARK_REMOVED
+  QUIZ_SUBMITTED
+  PRACTICE_SUBMITTED
+}
+
+enum PracticeEvaluationType {
+  EXACT_NORMALIZED
+  MULTIPLE_CHOICE
+  MANUAL_REVIEW
+}
+
+enum PracticeSubmissionStatus {
+  EVALUATED
+  PENDING_REVIEW
+  REVIEWED
+}
+
 // ============================================================================
 // 1. USER & AUTHENTICATION FOUNDATION
 // ============================================================================
@@ -138,6 +162,7 @@ model User {
   lessonProgress          LessonProgress[]
   bookmarks               Bookmark[]
   learningActivities      LearningActivity[]
+  learningActivityEvents  LearningActivityEvent[]
   quizAttempts            QuizAttempt[]
   practiceSubmissions     PracticeSubmission[]
   interviewPractices      UserInterviewPractice[]
@@ -280,6 +305,7 @@ model Lesson {
   interviewQuestions InterviewQuestion[]
   progress           LessonProgress[]
   bookmarks          Bookmark[]
+  activityEvents     LearningActivityEvent[]
 
   @@unique([subjectId, slug])
   @@index([subjectId, status, sortOrder])
@@ -310,9 +336,12 @@ model LessonProgress {
   lessonId           String
   status             LessonProgressStatus @default(IN_PROGRESS)
   readingProgressPct Int                  @default(0)
+  lastSectionKey     String?
   timeSpentSeconds   Int                  @default(0)
+  source             DataSource           @default(WEB)
   startedAt          DateTime             @default(now())
   lastVisitedAt      DateTime             @default(now())
+  lastActivePingAt   DateTime?
   completedAt        DateTime?
   updatedAt          DateTime             @updatedAt
 
@@ -355,6 +384,23 @@ model LearningActivity {
   @@index([userId, activityDate])
 }
 
+model LearningActivityEvent {
+  id           String               @id @default(uuid())
+  userId       String
+  lessonId     String?
+  type         LearningActivityType
+  activityDate DateTime             @db.Date
+  metadata     Json?
+  createdAt    DateTime             @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, type, createdAt(sort: Desc)])
+  @@index([userId, activityDate])
+}
+
 model LearningStreak {
   id               String    @id @default(uuid())
   userId           String    @unique
@@ -371,13 +417,17 @@ model LearningStreak {
 // ============================================================================
 
 model Quiz {
-  id              String        @id @default(cuid())
-  lessonId        String        @unique
-  title           String
-  passingScorePct Int           @default(60)
-  status          ContentStatus @default(PUBLISHED)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id               String        @id @default(cuid())
+  lessonId         String        @unique
+  title            String
+  description      String?
+  instructions     String?
+  passingScorePct  Int           @default(60)
+  maxAttempts      Int?
+  timeLimitSeconds Int?
+  status           ContentStatus @default(PUBLISHED)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   lesson    Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   questions QuizQuestion[]
@@ -390,6 +440,7 @@ model QuizQuestion {
   sourceId    String
   prompt      String
   explanation String
+  points      Int      @default(1)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -417,16 +468,20 @@ model QuizOption {
 }
 
 model QuizAttempt {
-  id          String        @id @default(uuid())
-  userId      String
-  quizId      String
-  status      AttemptStatus @default(IN_PROGRESS)
-  score       Int           @default(0)
-  total       Int           @default(0)
-  passed      Boolean       @default(false)
-  source      DataSource    @default(WEB)
-  startedAt   DateTime      @default(now())
-  submittedAt DateTime?
+  id            String        @id @default(uuid())
+  userId        String
+  quizId        String
+  attemptNumber Int           @default(1)
+  status        AttemptStatus @default(IN_PROGRESS)
+  score         Int           @default(0)
+  maxScore      Int           @default(0)
+  total         Int           @default(0)
+  percentage    Int           @default(0)
+  passed        Boolean       @default(false)
+  source        DataSource    @default(WEB)
+  startedAt     DateTime      @default(now())
+  expiresAt     DateTime?
+  submittedAt   DateTime?
 
   user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   quiz      Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
@@ -454,23 +509,25 @@ model QuizResponse {
 // ============================================================================
 
 model PracticeChallenge {
-  id              String          @id @default(cuid())
-  slug            String          @unique
+  id              String                 @id @default(cuid())
+  slug            String                 @unique
   track           PracticeTrack
   level           DifficultyLevel
   title           String
   scenario        String
   sampleTable     Json?
   prompt          String
+  evaluationType  PracticeEvaluationType @default(EXACT_NORMALIZED)
   acceptedAnswers Json
   placeholder     String
   hint            String
   solutionCode    String
   explanation     String
-  status          ContentStatus   @default(PUBLISHED)
-  sortOrder       Int             @default(0)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  maxAttempts     Int?
+  status          ContentStatus          @default(PUBLISHED)
+  sortOrder       Int                    @default(0)
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
 
   submissions PracticeSubmission[]
 
@@ -478,14 +535,18 @@ model PracticeChallenge {
 }
 
 model PracticeSubmission {
-  id              String     @id @default(uuid())
-  userId          String
-  challengeId     String
-  submittedAnswer String
-  isCorrect       Boolean
-  usedHint        Boolean    @default(false)
-  source          DataSource @default(WEB)
-  submittedAt     DateTime   @default(now())
+  id               String                   @id @default(uuid())
+  userId           String
+  challengeId      String
+  attemptNumber    Int                      @default(1)
+  submittedAnswer  String
+  isCorrect        Boolean
+  evaluationStatus PracticeSubmissionStatus @default(EVALUATED)
+  score            Int                      @default(0)
+  feedback         String?
+  usedHint         Boolean                  @default(false)
+  source           DataSource               @default(WEB)
+  submittedAt      DateTime                 @default(now())
 
   user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   challenge PracticeChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)

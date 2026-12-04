@@ -1,12 +1,10 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { getSubjectById } from "@/data/subjects";
-import { getAdjacentLessons, getLessonBySlug, getLessonsBySubject } from "@/data/lessons";
-import { getInterviewQuestionsForLesson } from "@/data/interviewQuestions";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
+import { useAuth } from "@/context/AuthContext";
 import { makeLessonKey } from "@/utils/formatters";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { VisualDiagram } from "@/components/sections/VisualDiagram";
@@ -19,39 +17,172 @@ import {
   IconBookmark,
   IconCheck,
 } from "@/components/common/Icons";
+import type { LessonDetailDto } from "@/types/curriculum";
+import type { SubjectId } from "@/utils/types";
 
 function LessonPageContent() {
   const params = useParams<{ subject: string; topic: string }>();
-  const subjectId = params.subject;
+  const subjectSlug = params.subject;
   const slug = params.topic;
 
-  const subject = getSubjectById(subjectId);
-  const lesson = getLessonBySlug(subjectId, slug);
-  const { prev, next } = getAdjacentLessons(subjectId, slug);
-
+  const { user } = useAuth();
   const {
     progress,
     isHydrated,
+    progressRecordsByKey,
     markVisited,
+    updateReadingProgress,
     toggleComplete,
     toggleSaved,
     recordQuizScore,
     toggleInterviewPracticed,
   } = useLearningProgress();
 
+  const [lesson, setLesson] = useState<LessonDetailDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
   const [showHint, setShowHint] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [scrollPct, setScrollPct] = useState(0);
+  const maxSentPctRef = useRef(0);
 
-  const lessonKey = makeLessonKey(subjectId, slug);
+  const lessonKey = makeLessonKey(subjectSlug, slug);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadLesson() {
+      try {
+        const res = await fetch(
+          `/api/lessons/${encodeURIComponent(slug)}?subject=${encodeURIComponent(subjectSlug)}`
+        );
+        const json = await res.json();
+        if (cancelled) return;
+
+        if (res.status === 404) {
+          setNotFound(true);
+          setLesson(null);
+          setError(null);
+          return;
+        }
+
+        if (!res.ok || !json.success) {
+          setError(json?.error?.message || "Failed to load lesson.");
+          return;
+        }
+
+        setLesson(json.data as LessonDetailDto);
+        setNotFound(false);
+        setError(null);
+      } catch {
+        if (!cancelled) {
+          setError("Network error while loading lesson.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadLesson();
+    return () => {
+      cancelled = true;
+    };
+  }, [subjectSlug, slug, reloadTick]);
 
   useEffect(() => {
     if (isHydrated && lesson) {
-      markVisited(lessonKey);
+      markVisited(lessonKey, lesson.id);
     }
   }, [isHydrated, lessonKey, lesson, markVisited]);
 
-  if (!lesson || !subject) {
+  // Track upward reading progress via scroll + periodic active-tab heartbeat (30s) when authenticated
+  useEffect(() => {
+    if (!lesson) return;
+    const lessonId = lesson.id;
+
+    const handleScroll = () => {
+      const doc = document.documentElement;
+      const totalScrollable = doc.scrollHeight - window.innerHeight;
+      if (totalScrollable <= 0) return;
+      const pct = Math.min(
+        100,
+        Math.max(0, Math.round((window.scrollY / totalScrollable) * 100))
+      );
+      setScrollPct((prev) => Math.max(prev, pct));
+      if (
+        user &&
+        (pct >= maxSentPctRef.current + 10 ||
+          (pct === 100 && maxSentPctRef.current < 100))
+      ) {
+        maxSentPctRef.current = pct;
+        void updateReadingProgress(lessonKey, lessonId, {
+          readingProgressPct: pct,
+        });
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    const heartbeatTimer = user
+      ? setInterval(() => {
+          if (document.visibilityState === "visible") {
+            void updateReadingProgress(lessonKey, lessonId, {
+              activeHeartbeat: true,
+            });
+          }
+        }, 30000)
+      : null;
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+    };
+  }, [lesson, user, lessonKey, updateReadingProgress]);
+
+  if (loading) {
+    return (
+      <div className="max-w-4xl mx-auto space-y-6 animate-pulse pb-12">
+        <div className="card-surface p-8 h-60 bg-slate-100/70" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="card-surface p-6 h-40 bg-slate-100/70" />
+          <div className="card-surface p-6 h-40 bg-slate-100/70" />
+        </div>
+        <div className="card-surface p-6 h-64 bg-slate-100/70" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="max-w-4xl mx-auto card-surface p-8 text-center space-y-3 border border-rose-200 bg-rose-50/40">
+        <h1 className="text-lg font-bold text-rose-800">{error}</h1>
+        <div className="flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              setReloadTick((t) => t + 1);
+            }}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0B1F3A] text-white"
+          >
+            Retry
+          </button>
+          <Link
+            href="/library"
+            className="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700"
+          >
+            ← Back to Library
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound || !lesson) {
     return (
       <div className="card-surface p-8 text-center">
         <h1 className="text-xl font-bold text-[#0B1F3A]">Lesson Not Found</h1>
@@ -65,26 +196,37 @@ function LessonPageContent() {
   const isCompleted = progress.completedLessons.includes(lessonKey);
   const isSaved = progress.savedLessons.includes(lessonKey);
   const existingScore = progress.quizScores[lessonKey];
-  const interviewQuestions = getInterviewQuestionsForLesson(subjectId, slug);
-
-  const related =
-    lesson.relatedSlugs && lesson.relatedSlugs.length > 0
-      ? lesson.relatedSlugs
-      : getLessonsBySubject(subjectId)
-          .filter((l) => l.slug !== slug)
-          .slice(0, 2)
-          .map((l) => ({ subjectId: l.subjectId, slug: l.slug, title: l.title }));
+  const savedReadingPct = progressRecordsByKey[lessonKey]?.readingProgressPct ?? 0;
+  const readingPct = isCompleted
+    ? 100
+    : Math.max(savedReadingPct, scrollPct);
+  const { prev, next } = lesson.adjacent;
+  const related = lesson.relatedSlugs || [];
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-fade-in pb-12">
+      {/* Subtle Reading Progress Bar */}
+      <div className="sticky top-16 z-10 -mx-1 px-1 py-1 bg-[#F8FAFC]/90 backdrop-blur-xs">
+        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 mb-1">
+          <span>Reading Progress</span>
+          <span className="text-[#0B1F3A]">{readingPct}%</span>
+        </div>
+        <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+          <div
+            className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+            style={{ width: `${readingPct}%` }}
+          />
+        </div>
+      </div>
+
       {/* Breadcrumb Navigation */}
       <nav className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
         <Link href="/" className="hover:text-[#0B1F3A]">Dashboard</Link>
         <span>/</span>
         <Link href="/library" className="hover:text-[#0B1F3A]">Library</Link>
         <span>/</span>
-        <Link href={`/library/${subject.id}`} className="hover:text-[#0B1F3A]">
-          {subject.shortTitle}
+        <Link href={`/library/${lesson.subjectSlug}`} className="hover:text-[#0B1F3A]">
+          {lesson.subjectShortTitle}
         </Link>
         <span>/</span>
         <span className="font-semibold text-[#0B1F3A] truncate">{lesson.title}</span>
@@ -96,20 +238,23 @@ function LessonPageContent() {
           <div className="flex flex-wrap items-center gap-2">
             <span
               className="text-xs font-bold px-2.5 py-0.5 rounded-full"
-              style={{ backgroundColor: subject.bgTint, color: subject.accentColor }}
+              style={{
+                backgroundColor: lesson.subjectBgTint,
+                color: lesson.subjectAccentColor,
+              }}
             >
-              {subject.title}
+              {lesson.subjectTitle}
             </span>
             <LevelBadge level={lesson.level} />
             <span className="text-xs text-slate-500 font-medium">
-              • {lesson.estimatedMinutes} min read & practice
+              • {lesson.estimatedMinutes} min read &amp; practice
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => toggleSaved(lessonKey)}
+              onClick={() => toggleSaved(lessonKey, lesson.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                 isSaved
                   ? "bg-amber-50 border-amber-300 text-amber-700"
@@ -122,7 +267,7 @@ function LessonPageContent() {
 
             <button
               type="button"
-              onClick={() => toggleComplete(lessonKey)}
+              onClick={() => toggleComplete(lessonKey, lesson.id)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
                 isCompleted
                   ? "bg-emerald-600 text-white hover:bg-emerald-700"
@@ -151,19 +296,26 @@ function LessonPageContent() {
 
         {/* Quick-Jump Lesson Stepper */}
         <div className="mt-4 flex flex-wrap gap-1.5 pt-3 border-t border-slate-100">
-          {[
-            { href: "#why", label: "Why It Matters" },
-            { href: "#visual", label: "Visual" },
-            { href: "#steps", label: "Step-by-Step" },
-            { href: "#example", label: "Example" },
-            { href: "#mistakes", label: "Mistakes" },
-            { href: "#practice", label: "Practice" },
-            { href: "#quiz", label: "Quiz" },
-            { href: "#interview", label: "Interview" },
+            {[
+            { href: "#why", key: "why", label: "Why It Matters" },
+            { href: "#visual", key: "visual", label: "Visual" },
+            { href: "#steps", key: "steps", label: "Step-by-Step" },
+            { href: "#example", key: "example", label: "Example" },
+            { href: "#mistakes", key: "mistakes", label: "Mistakes" },
+            { href: "#practice", key: "practice", label: "Practice" },
+            { href: "#quiz", key: "quiz", label: "Quiz" },
+            { href: "#interview", key: "interview", label: "Interview" },
           ].map((item) => (
             <a
               key={item.href}
               href={item.href}
+              onClick={() => {
+                if (user) {
+                  void updateReadingProgress(lessonKey, lesson.id, {
+                    lastSectionKey: item.key,
+                  });
+                }
+              }}
               className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 hover:bg-[#0B1F3A] hover:text-white transition-colors"
             >
               {item.label}
@@ -199,7 +351,10 @@ function LessonPageContent() {
 
       {/* 4. Visual Explanation */}
       <section id="visual" className="scroll-mt-20">
-        <VisualDiagram visual={lesson.visual} subjectId={lesson.subjectId} />
+        <VisualDiagram
+          visual={lesson.visual}
+          subjectId={lesson.subjectSlug as SubjectId}
+        />
       </section>
 
       {/* 5. Step-by-Step Explanation */}
@@ -401,33 +556,63 @@ function LessonPageContent() {
         )}
       </section>
 
+      {/* Learning Resources (if attached in DB) */}
+      {lesson.resources.length > 0 && (
+        <section className="card-surface p-5 sm:p-6">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full">
+            Additional Resources
+          </span>
+          <h2 className="text-lg font-bold text-[#0B1F3A] mt-2 mb-3">
+            Reference Materials
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {lesson.resources.map((res) => (
+              <a
+                key={res.id}
+                href={res.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3.5 rounded-xl border border-slate-200 hover:border-emerald-400 flex items-center justify-between gap-2 text-xs font-semibold text-[#0B1F3A]"
+              >
+                <span className="truncate">{res.title}</span>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 shrink-0">
+                  {res.resourceType}
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* 9. Knowledge Check */}
-      <section id="quiz" className="scroll-mt-20">
-        <KnowledgeCheckQuiz
-          questions={lesson.knowledgeCheck}
-          lessonKey={lessonKey}
-          existingScore={existingScore}
-          onScoreSubmit={(score, total) => {
-            recordQuizScore(lessonKey, score, total);
-          }}
-        />
-      </section>
+      {lesson.quiz && lesson.quiz.questions.length > 0 && (
+        <section id="quiz" className="scroll-mt-20">
+          <KnowledgeCheckQuiz
+            quiz={lesson.quiz}
+            lessonKey={lessonKey}
+            existingScore={existingScore}
+            onScoreSubmit={(score, total) => {
+              recordQuizScore(lessonKey, score, total);
+            }}
+          />
+        </section>
+      )}
 
       {/* 10. Interview Questions */}
-      {interviewQuestions.length > 0 && (
+      {lesson.interviewQuestions.length > 0 && (
         <section id="interview" className="scroll-mt-20">
           <InterviewQuestionsSection
-            questions={interviewQuestions}
+            questions={lesson.interviewQuestions}
             practicedIds={progress.practicedInterviews || []}
             onTogglePracticed={toggleInterviewPracticed}
           />
         </section>
       )}
 
-      {/* 10. Key Takeaways */}
+      {/* 11. Key Takeaways */}
       <section className="rounded-2xl bg-[#0B1F3A] text-white p-6">
         <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-          10. Key Takeaways
+          Key Takeaways
         </span>
         <h2 className="text-lg font-bold mt-1 mb-3">Remember These Core Points</h2>
         <ul className="space-y-2">
@@ -445,7 +630,7 @@ function LessonPageContent() {
           </span>
           <button
             type="button"
-            onClick={() => toggleComplete(lessonKey)}
+            onClick={() => toggleComplete(lessonKey, lesson.id)}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
               isCompleted
                 ? "bg-emerald-500 text-[#061326]"
@@ -480,7 +665,7 @@ function LessonPageContent() {
       <nav className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
         {prev ? (
           <Link
-            href={`/library/${prev.subjectId}/${prev.slug}`}
+            href={`/library/${prev.subjectSlug}/${prev.slug}`}
             className="card-surface card-surface-hover p-4 flex items-center gap-3 flex-1"
           >
             <IconArrowLeft className="w-4 h-4 text-slate-500 shrink-0" />
@@ -495,7 +680,7 @@ function LessonPageContent() {
 
         {next && (
           <Link
-            href={`/library/${next.subjectId}/${next.slug}`}
+            href={`/library/${next.subjectSlug}/${next.slug}`}
             className="card-surface card-surface-hover p-4 flex items-center justify-end gap-3 flex-1 text-right"
           >
             <div className="min-w-0">

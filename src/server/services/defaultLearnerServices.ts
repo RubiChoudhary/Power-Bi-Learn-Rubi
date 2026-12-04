@@ -1,0 +1,16 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+import { createPrismaLearnerRepository } from "@/repositories/learner.repository";
+import { createProfileService } from "@/services/profile.service";
+import { createProgressService } from "@/services/progress.service";
+import { createBookmarkService } from "@/services/bookmark.service";
+import { createActivityService } from "@/services/activity.service";
+import { createDashboardService } from "@/services/dashboard.service";
+
+const learnerRepo = createPrismaLearnerRepository(prisma);
+
+export const profileService = createProfileService({ repo: learnerRepo });
+export const progressService = createProgressService({ repo: learnerRepo });
+export const bookmarkService = createBookmarkService({ repo: learnerRepo });
+export const activityService = createActivityService({ repo: learnerRepo });
+export const dashboardService = createDashboardService({ repo: learnerRepo });

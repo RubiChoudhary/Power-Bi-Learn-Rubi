@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
+import { useAuth } from "@/context/AuthContext";
 import { ALL_LESSONS, getLessonBySlug } from "@/data/lessons";
 import { SUBJECTS } from "@/data/subjects";
 import { ACHIEVEMENTS, DATA_FACTS } from "@/data/factsAndAchievements";
@@ -11,6 +12,7 @@ import { ProgressRing } from "@/components/common/ProgressRing";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { IconArrowRight, IconAward, IconCheck, SubjectIcon } from "@/components/common/Icons";
 import { DifficultyLevel } from "@/utils/types";
+import type { DashboardStatsDto } from "@/types/learning";
 
 const LEARNING_STAGES = [
   {
@@ -51,14 +53,77 @@ const LEARNING_STAGES = [
   },
 ];
 
+const ACTIVITY_LABELS: Record<string, string> = {
+  LESSON_STARTED: "Started",
+  LESSON_RESUMED: "Visited",
+  LESSON_COMPLETED: "Completed",
+  BOOKMARK_ADDED: "Bookmarked",
+  BOOKMARK_REMOVED: "Unbookmarked",
+};
+
 export default function DashboardPage() {
-  const { progress } = useLearningProgress();
+  const { user, refreshSession } = useAuth();
+  const { progress, isHydrated } = useLearningProgress();
   const [factIdx, setFactIdx] = useState(0);
 
-  const totalTopics = ALL_LESSONS.length;
-  const completedCount = progress.completedLessons.length;
-  const remainingCount = Math.max(0, totalTopics - completedCount);
-  const overallPct = totalTopics > 0 ? Math.round((completedCount / totalTopics) * 100) : 0;
+  const [dbStats, setDbStats] = useState<DashboardStatsDto | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [statsReloadTick, setStatsReloadTick] = useState(0);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    let cancelled = false;
+    async function loadStats() {
+      try {
+        const res = await fetch("/api/dashboard/stats", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (res.status === 401) {
+          await refreshSession();
+          return;
+        }
+        const json = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !json.success) {
+          setStatsError(
+            json?.error?.message || "Unable to load synced dashboard statistics."
+          );
+          return;
+        }
+        setDbStats(json.data as DashboardStatsDto);
+        setStatsError(null);
+      } catch {
+        if (!cancelled) {
+          setStatsError("Network error while loading dashboard statistics.");
+        }
+      }
+    }
+
+    void loadStats();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    user,
+    progress.completedLessons.length,
+    progress.savedLessons.length,
+    statsReloadTick,
+    refreshSession,
+  ]);
+
+  // Guest fallback computations
+  const guestTotalTopics = ALL_LESSONS.length;
+  const guestCompletedCount = progress.completedLessons.length;
+  const guestRemainingCount = Math.max(0, guestTotalTopics - guestCompletedCount);
+  const guestOverallPct =
+    guestTotalTopics > 0
+      ? Math.round((guestCompletedCount / guestTotalTopics) * 100)
+      : 0;
 
   const quizStats = useMemo(() => {
     const entries = Object.values(progress.quizScores);
@@ -69,7 +134,7 @@ export default function DashboardPage() {
     };
   }, [progress.quizScores]);
 
-  const continueLesson = useMemo(() => {
+  const guestContinueLesson = useMemo(() => {
     if (progress.lastVisitedKey) {
       const parsed = parseLessonKey(progress.lastVisitedKey);
       if (parsed) {
@@ -83,13 +148,13 @@ export default function DashboardPage() {
     return firstIncomplete || ALL_LESSONS[0];
   }, [progress.lastVisitedKey, progress.completedLessons]);
 
-  const recommendedLessons = useMemo(() => {
+  const guestRecommendedLessons = useMemo(() => {
     return ALL_LESSONS.filter(
       (l) => !progress.completedLessons.includes(makeLessonKey(l.subjectId, l.slug))
     ).slice(0, 4);
   }, [progress.completedLessons]);
 
-  const recentLessonsList = useMemo(() => {
+  const guestRecentLessonsList = useMemo(() => {
     return progress.recentLessons
       .map((item) => {
         const parsed = parseLessonKey(item.key);
@@ -100,7 +165,7 @@ export default function DashboardPage() {
       .slice(0, 4);
   }, [progress.recentLessons]);
 
-  const levelProgress = useMemo(() => {
+  const guestLevelProgress = useMemo(() => {
     const levels: DifficultyLevel[] = ["Beginner", "Intermediate", "Advanced"];
     return levels.map((lvl) => {
       const items = ALL_LESSONS.filter((l) => l.level === lvl);
@@ -117,10 +182,11 @@ export default function DashboardPage() {
     const pbiDaxDone = progress.completedLessons.filter(
       (k) => k.startsWith("power-bi/") || k.startsWith("dax/")
     ).length;
+    const completedForAch = dbStats?.completedLessons ?? guestCompletedCount;
     const unlockedIds = new Set<string>();
-    if (completedCount >= 1) unlockedIds.add("first-step");
-    if (completedCount >= 5) unlockedIds.add("momentum-5");
-    if (completedCount >= 15) unlockedIds.add("scholar-15");
+    if (completedForAch >= 1) unlockedIds.add("first-step");
+    if (completedForAch >= 5) unlockedIds.add("momentum-5");
+    if (completedForAch >= 15) unlockedIds.add("scholar-15");
     if (quizStats.passed >= 3) unlockedIds.add("quiz-ace");
     if (progress.solvedChallenges.length >= 3) unlockedIds.add("practice-pro");
     if (progress.completedProjects.length >= 1) unlockedIds.add("portfolio-builder");
@@ -129,7 +195,8 @@ export default function DashboardPage() {
     if ((progress.practicedInterviews?.length ?? 0) >= 10) unlockedIds.add("interview-ready");
     return unlockedIds;
   }, [
-    completedCount,
+    dbStats?.completedLessons,
+    guestCompletedCount,
     quizStats.passed,
     progress.solvedChallenges.length,
     progress.completedProjects.length,
@@ -137,15 +204,82 @@ export default function DashboardPage() {
     progress.practicedInterviews?.length,
   ]);
 
+  const activeDbStats = user ? dbStats : null;
+  const totalSubjects = activeDbStats?.totalSubjects ?? SUBJECTS.length;
+  const totalTopics = activeDbStats?.totalPublishedLessons ?? guestTotalTopics;
+  const completedCount = activeDbStats?.completedLessons ?? guestCompletedCount;
+  const remainingCount = activeDbStats
+    ? activeDbStats.notStartedLessons + activeDbStats.inProgressLessons
+    : guestRemainingCount;
+  const overallPct = activeDbStats?.overallCompletionPct ?? guestOverallPct;
+
+  const heroTarget = useMemo(() => {
+    if (activeDbStats?.lastVisitedLesson) {
+      return {
+        isResume: true,
+        subjectSlug: activeDbStats.lastVisitedLesson.subjectSlug,
+        subjectTitle: activeDbStats.lastVisitedLesson.subjectTitle,
+        slug: activeDbStats.lastVisitedLesson.lessonSlug,
+        title: activeDbStats.lastVisitedLesson.lessonTitle,
+        estimatedMinutes: activeDbStats.lastVisitedLesson.estimatedMinutes,
+        level: activeDbStats.lastVisitedLesson.level,
+      };
+    }
+    if (activeDbStats?.recommendedLessons[0]) {
+      const rec = activeDbStats.recommendedLessons[0];
+      return {
+        isResume: false,
+        subjectSlug: rec.subjectSlug,
+        subjectTitle: rec.subjectTitle,
+        slug: rec.slug,
+        title: rec.title,
+        estimatedMinutes: rec.estimatedMinutes,
+        level: rec.level,
+      };
+    }
+    const continueSubject = SUBJECTS.find((s) => s.id === guestContinueLesson.subjectId);
+    return {
+      isResume: Boolean(progress.lastVisitedKey),
+      subjectSlug: guestContinueLesson.subjectId,
+      subjectTitle: continueSubject?.title ?? guestContinueLesson.subjectId,
+      slug: guestContinueLesson.slug,
+      title: guestContinueLesson.title,
+      estimatedMinutes: guestContinueLesson.estimatedMinutes,
+      level: guestContinueLesson.level,
+    };
+  }, [activeDbStats, guestContinueLesson, progress.lastVisitedKey]);
+
   const currentFact = DATA_FACTS[factIdx % DATA_FACTS.length];
-  const continueSubject = SUBJECTS.find((s) => s.id === continueLesson.subjectId);
+  const levelItems = activeDbStats
+    ? activeDbStats.levelProgress.map((l) => ({
+        level: l.level,
+        done: l.completedLessons,
+        total: l.totalLessons,
+        pct: l.pct,
+      }))
+    : guestLevelProgress;
 
   return (
     <div className="space-y-7 animate-fade-in">
+      {user && statsError && (
+        <div className="p-3.5 rounded-2xl border border-rose-200 bg-rose-50 text-xs text-rose-800 flex items-center justify-between gap-3">
+          <span>{statsError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setStatsError(null);
+              setStatsReloadTick((t) => t + 1);
+            }}
+            className="px-3 py-1 rounded-lg bg-[#0B1F3A] text-white font-semibold shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Premium Hero Banner + Live Progress Card */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 rounded-3xl bg-[#0B1F3A] hero-grid-bg text-white p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden shadow-xl">
-          {/* Subtle glowing accent orb */}
           <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
 
           <div className="relative z-10 flex flex-col xl:flex-row xl:items-start justify-between gap-6">
@@ -162,17 +296,15 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            {/* Decorative Mini Analytics Card inside Hero */}
             <div className="hidden sm:block shrink-0 w-56 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md p-4">
               <div className="flex items-center justify-between text-[11px] text-slate-300 mb-2">
                 <span>Curriculum Depth</span>
-                <span className="text-emerald-300 font-bold">10 Subjects</span>
+                <span className="text-emerald-300 font-bold">{totalSubjects} Subjects</span>
               </div>
               <p className="text-2xl font-bold text-white">{totalTopics} Lessons</p>
               <p className="text-[11px] text-slate-300 mt-0.5">
                 + 8 Projects, Quizzes &amp; Interview Prep
               </p>
-              {/* Clean SVG Sparkline */}
               <svg viewBox="0 0 180 44" className="w-full h-11 mt-3 overflow-visible">
                 <defs>
                   <linearGradient id="heroSpark" x1="0" y1="0" x2="0" y2="1">
@@ -201,20 +333,20 @@ export default function DashboardPage() {
           <div className="relative z-10 mt-6 p-4 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="text-[11px] uppercase tracking-wider text-emerald-300 font-bold">
-                {progress.lastVisitedKey ? "Pick Up Where You Left Off" : "Recommended Starting Lesson"}
+                {heroTarget.isResume ? "Pick Up Where You Left Off" : "Recommended Starting Lesson"}
               </p>
               <p className="text-base sm:text-lg font-bold text-white truncate mt-0.5">
-                {continueLesson.title}
+                {heroTarget.title}
               </p>
               <p className="text-xs text-slate-300 mt-0.5">
-                {continueSubject?.title} • {continueLesson.estimatedMinutes} min • {continueLesson.level}
+                {heroTarget.subjectTitle} • {heroTarget.estimatedMinutes} min • {heroTarget.level}
               </p>
             </div>
             <Link
-              href={`/library/${continueLesson.subjectId}/${continueLesson.slug}`}
+              href={`/library/${heroTarget.subjectSlug}/${heroTarget.slug}`}
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#061326] font-bold text-sm shadow-lg shadow-emerald-500/20 transition-all shrink-0"
             >
-              <span>{progress.lastVisitedKey ? "Continue Learning" : "Start First Lesson"}</span>
+              <span>{heroTarget.isResume ? "Continue Learning" : "Start First Lesson"}</span>
               <IconArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -225,31 +357,62 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#0B1F3A]">Your Learning Progress</h2>
-              <p className="text-xs text-slate-500">Tracked automatically as you go</p>
+              <p className="text-xs text-slate-500">
+                {user ? "Synced across your devices" : "Tracked automatically as you go"}
+              </p>
             </div>
             <Link href="/library" className="text-xs font-semibold text-emerald-600 hover:underline">
               All Topics →
             </Link>
           </div>
 
-          <div className="my-4 flex items-center justify-center">
-            <ProgressRing percentage={overallPct} size={130} strokeWidth={11} />
-          </div>
+          {!isHydrated || (user && !activeDbStats && !statsError) ? (
+            <div className="my-6 flex flex-col items-center gap-3 animate-pulse">
+              <div className="w-32 h-32 rounded-full bg-slate-100" />
+              <div className="w-full h-14 rounded-xl bg-slate-100" />
+            </div>
+          ) : (
+            <>
+              <div className="my-4 flex items-center justify-center">
+                <ProgressRing percentage={overallPct} size={130} strokeWidth={11} />
+              </div>
 
-          <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-slate-100 text-center">
-            <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-100">
-              <p className="text-lg font-bold text-emerald-700">{completedCount}</p>
-              <p className="text-[11px] font-medium text-slate-600">Completed</p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-100/80 border border-slate-200/70">
-              <p className="text-lg font-bold text-[#0B1F3A]">{remainingCount}</p>
-              <p className="text-[11px] font-medium text-slate-600">Remaining</p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-indigo-50/80 border border-indigo-100">
-              <p className="text-lg font-bold text-indigo-700">{quizStats.passed}</p>
-              <p className="text-[11px] font-medium text-slate-600">Quizzes Passed</p>
-            </div>
-          </div>
+              {activeDbStats && (
+                <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-between text-xs">
+                  <div>
+                    <span className="font-bold text-amber-800">
+                      {activeDbStats.streak.currentStreak} day streak
+                    </span>
+                    <span className="text-amber-700/80 ml-1.5">
+                      (Best: {activeDbStats.streak.longestStreak}d)
+                    </span>
+                  </div>
+                  <span className="font-semibold text-slate-600">
+                    {activeDbStats.totalLearningMinutes}m studied
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-slate-100 text-center">
+                <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-100">
+                  <p className="text-lg font-bold text-emerald-700">{completedCount}</p>
+                  <p className="text-[11px] font-medium text-slate-600">Completed</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-100/80 border border-slate-200/70">
+                  <p className="text-lg font-bold text-[#0B1F3A]">{remainingCount}</p>
+                  <p className="text-[11px] font-medium text-slate-600">Remaining</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-indigo-50/80 border border-indigo-100">
+                  <p className="text-lg font-bold text-indigo-700">
+                    {activeDbStats ? activeDbStats.bookmarkCount : quizStats.passed}
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-600">
+                    {activeDbStats ? "Bookmarked" : "Quizzes Passed"}
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </section>
 
@@ -389,7 +552,7 @@ export default function DashboardPage() {
           </div>
 
           <div className="space-y-4">
-            {levelProgress.map((item) => {
+            {levelItems.map((item) => {
               const barColor =
                 item.level === "Beginner"
                   ? "bg-emerald-500"
@@ -447,7 +610,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* Recommended Topics & Recently Visited + Milestones */}
+      {/* Recommended Topics & Recently Visited + Activity / Milestones */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card-surface p-6">
           <div className="flex items-center justify-between mb-4">
@@ -457,37 +620,87 @@ export default function DashboardPage() {
             </Link>
           </div>
           <div className="space-y-2.5">
-            {recommendedLessons.map((lesson) => {
-              const sub = SUBJECTS.find((s) => s.id === lesson.subjectId);
-              return (
-                <Link
-                  key={lesson.id}
-                  href={`/library/${lesson.subjectId}/${lesson.slug}`}
-                  className="block p-3.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 transition-all"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#0B1F3A]">{lesson.title}</span>
-                    <LevelBadge level={lesson.level} />
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1 line-clamp-1">
-                    {sub?.title} • {lesson.estimatedMinutes} min
-                  </p>
-                </Link>
-              );
-            })}
+            {activeDbStats
+              ? activeDbStats.recommendedLessons.map((lesson) => (
+                  <Link
+                    key={lesson.lessonId}
+                    href={`/library/${lesson.subjectSlug}/${lesson.slug}`}
+                    className="block p-3.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[#0B1F3A]">{lesson.title}</span>
+                      <LevelBadge level={lesson.level} />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+                      {lesson.subjectTitle} • {lesson.estimatedMinutes} min
+                    </p>
+                  </Link>
+                ))
+              : guestRecommendedLessons.map((lesson) => {
+                  const sub = SUBJECTS.find((s) => s.id === lesson.subjectId);
+                  return (
+                    <Link
+                      key={lesson.id}
+                      href={`/library/${lesson.subjectId}/${lesson.slug}`}
+                      className="block p-3.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/30 transition-all"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[#0B1F3A]">{lesson.title}</span>
+                        <LevelBadge level={lesson.level} />
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1 line-clamp-1">
+                        {sub?.title} • {lesson.estimatedMinutes} min
+                      </p>
+                    </Link>
+                  );
+                })}
           </div>
         </div>
 
         <div className="space-y-6">
           <div className="card-surface p-6">
             <h2 className="text-base font-bold text-[#0B1F3A] mb-3">Recently Visited</h2>
-            {recentLessonsList.length === 0 ? (
+            {activeDbStats ? (
+              activeDbStats.recentLessons.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 leading-relaxed">
+                  You haven&apos;t opened a lesson yet. Click <strong>Start First Lesson</strong> above or pick any subject below to begin!
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {activeDbStats.recentLessons.slice(0, 4).map((rec) => (
+                    <Link
+                      key={rec.lessonId}
+                      href={`/library/${rec.subjectSlug}/${rec.lessonSlug}`}
+                      className="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-slate-100 transition-colors gap-3"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-sm font-medium text-[#0B1F3A] truncate block">
+                          {rec.lessonTitle}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          {rec.subjectShortTitle} • {rec.readingProgressPct}% read
+                        </span>
+                      </div>
+                      {rec.status === "COMPLETED" ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 shrink-0">
+                          <IconCheck className="w-3.5 h-3.5" /> Done
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-amber-600 shrink-0">
+                          In Progress
+                        </span>
+                      )}
+                    </Link>
+                  ))}
+                </div>
+              )
+            ) : guestRecentLessonsList.length === 0 ? (
               <p className="text-xs text-slate-500 py-4 leading-relaxed">
                 You haven&apos;t opened a lesson yet. Click <strong>Start First Lesson</strong> above or pick any subject below to begin!
               </p>
             ) : (
               <div className="space-y-2">
-                {recentLessonsList.map((lesson) => {
+                {guestRecentLessonsList.map((lesson) => {
                   const key = makeLessonKey(lesson.subjectId, lesson.slug);
                   const isDone = progress.completedLessons.includes(key);
                   return (
@@ -512,6 +725,37 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
+
+          {activeDbStats && activeDbStats.recentActivity.length > 0 && (
+            <div className="card-surface p-6">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-base font-bold text-[#0B1F3A]">Recent Activity</h2>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {activeDbStats.streak.timezone}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {activeDbStats.recentActivity.slice(0, 4).map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50"
+                  >
+                    <div className="min-w-0 pr-2">
+                      <span className="font-semibold text-[#0B1F3A]">
+                        {ACTIVITY_LABELS[ev.type] || ev.type}
+                      </span>
+                      {ev.lessonTitle && (
+                        <span className="text-slate-600"> • {ev.lessonTitle}</span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-slate-400 shrink-0">
+                      {ev.activityDate}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="card-surface p-6">
             <div className="flex items-center justify-between mb-3">
@@ -545,11 +789,13 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* All 10 Subjects Overview Grid */}
+      {/* All Subjects Overview Grid */}
       <section>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-lg font-bold text-[#0B1F3A]">All 10 Learning Subjects</h2>
+            <h2 className="text-lg font-bold text-[#0B1F3A]">
+              All {totalSubjects} Learning Subjects
+            </h2>
             <p className="text-xs text-slate-500">
               Every topic includes simple explanations, visuals, real-world examples, quizzes, and interview questions
             </p>
@@ -560,55 +806,99 @@ export default function DashboardPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {SUBJECTS.map((sub) => {
-            const subLessons = ALL_LESSONS.filter((l) => l.subjectId === sub.id);
-            const subDone = subLessons.filter((l) =>
-              progress.completedLessons.includes(makeLessonKey(l.subjectId, l.slug))
-            ).length;
-            const subPct =
-              subLessons.length > 0 ? Math.round((subDone / subLessons.length) * 100) : 0;
-
-            return (
-              <Link
-                key={sub.id}
-                href={`/library/${sub.id}`}
-                className="card-surface card-surface-hover p-5 flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div
-                      className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: sub.bgTint, color: sub.accentColor }}
-                    >
-                      <SubjectIcon name={sub.iconName} className="w-5 h-5" />
+          {activeDbStats
+            ? activeDbStats.subjectProgress.map((sub) => (
+                <Link
+                  key={sub.subjectId}
+                  href={`/library/${sub.slug}`}
+                  className="card-surface card-surface-hover p-5 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: sub.bgTint, color: sub.accentColor }}
+                      >
+                        <SubjectIcon name={sub.iconName} className="w-5 h-5" />
+                      </div>
+                      <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                        {sub.totalLessons} lessons
+                      </span>
                     </div>
-                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                      {subLessons.length} lessons
-                    </span>
+                    <h3 className="text-base font-bold text-[#0B1F3A] mt-3.5">{sub.title}</h3>
+                    <p className="text-xs text-slate-600 mt-1.5 line-clamp-2 leading-relaxed">
+                      {sub.description}
+                    </p>
                   </div>
-                  <h3 className="text-base font-bold text-[#0B1F3A] mt-3.5">{sub.title}</h3>
-                  <p className="text-xs text-slate-600 mt-1.5 line-clamp-2 leading-relaxed">
-                    {sub.description}
-                  </p>
-                </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="text-slate-500 font-medium">{sub.levelRange}</span>
-                    <span className="font-bold text-[#0B1F3A]">
-                      {subDone}/{subLessons.length} ({subPct}%)
-                    </span>
+                  <div className="mt-4 pt-3 border-t border-slate-100">
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="text-slate-500 font-medium">{sub.levelRange}</span>
+                      <span className="font-bold text-[#0B1F3A]">
+                        {sub.completedLessons}/{sub.totalLessons} ({sub.completionPct}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${sub.completionPct}%`,
+                          backgroundColor: sub.accentColor,
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{ width: `${subPct}%`, backgroundColor: sub.accentColor }}
-                    />
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+                </Link>
+              ))
+            : SUBJECTS.map((sub) => {
+                const subLessons = ALL_LESSONS.filter((l) => l.subjectId === sub.id);
+                const subDone = subLessons.filter((l) =>
+                  progress.completedLessons.includes(makeLessonKey(l.subjectId, l.slug))
+                ).length;
+                const subPct =
+                  subLessons.length > 0 ? Math.round((subDone / subLessons.length) * 100) : 0;
+
+                return (
+                  <Link
+                    key={sub.id}
+                    href={`/library/${sub.id}`}
+                    className="card-surface card-surface-hover p-5 flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div
+                          className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: sub.bgTint, color: sub.accentColor }}
+                        >
+                          <SubjectIcon name={sub.iconName} className="w-5 h-5" />
+                        </div>
+                        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                          {subLessons.length} lessons
+                        </span>
+                      </div>
+                      <h3 className="text-base font-bold text-[#0B1F3A] mt-3.5">{sub.title}</h3>
+                      <p className="text-xs text-slate-600 mt-1.5 line-clamp-2 leading-relaxed">
+                        {sub.description}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-slate-100">
+                      <div className="flex items-center justify-between text-xs mb-1.5">
+                        <span className="text-slate-500 font-medium">{sub.levelRange}</span>
+                        <span className="font-bold text-[#0B1F3A]">
+                          {subDone}/{subLessons.length} ({subPct}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${subPct}%`, backgroundColor: sub.accentColor }}
+                        />
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
         </div>
       </section>
     </div>

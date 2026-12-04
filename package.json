@@ -14,7 +14,10 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "auth:bootstrap-admin": "tsx prisma/bootstrap-admin.ts",
-    "test:auth": "tsx --test tests/auth.test.ts"
+    "test:auth": "tsx --test tests/auth.test.ts",
+    "test:curriculum": "tsx --test tests/curriculum.test.ts",
+    "test:learner": "tsx --test tests/learner.test.ts",
+    "test:assessment": "tsx --test tests/assessment.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -12,11 +12,10 @@ import {
   IconSearch,
   IconTerminal,
 } from "@/components/common/Icons";
-import { ALL_LESSONS } from "@/data/lessons";
-import { SUBJECTS } from "@/data/subjects";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { useAuth } from "@/context/AuthContext";
 import { LevelBadge } from "@/components/common/LevelBadge";
+import type { LessonSummaryDto, SubjectSummaryDto } from "@/types/curriculum";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: IconHome },
@@ -27,7 +26,7 @@ const NAV_ITEMS = [
   { href: "/achievements", label: "Achievements", icon: IconAward },
 ];
 
-function DesktopNavLinks() {
+function DesktopNavLinks({ subjects }: { subjects: SubjectSummaryDto[] }) {
   const pathname = usePathname();
   return (
     <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
@@ -58,12 +57,12 @@ function DesktopNavLinks() {
           Subjects (Self-Paced)
         </p>
         <div className="space-y-0.5">
-          {SUBJECTS.map((sub) => {
-            const active = pathname.startsWith(`/library/${sub.id}`);
+          {subjects.map((sub) => {
+            const active = pathname.startsWith(`/library/${sub.slug}`);
             return (
               <Link
                 key={sub.id}
-                href={`/library/${sub.id}`}
+                href={`/library/${sub.slug}`}
                 className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
                   active
                     ? "bg-white/15 text-white font-semibold"
@@ -114,37 +113,84 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { progress } = useLearningProgress();
+  const { progress, streak, syncNotice, syncError, dismissSyncNotice } =
+    useLearningProgress();
   const { user, isLoading: authLoading, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
 
-  const initials = useMemo(() => {
-    if (!user?.name) return "";
-    return user.name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("");
-  }, [user?.name]);
+  const [subjects, setSubjects] = useState<SubjectSummaryDto[]>([]);
+  const [searchResults, setSearchResults] = useState<LessonSummaryDto[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return ALL_LESSONS.filter((lesson) => {
-      const subject = SUBJECTS.find((s) => s.id === lesson.subjectId);
-      return (
-        lesson.title.toLowerCase().includes(q) ||
-        lesson.simpleIntro.toLowerCase().includes(q) ||
-        (subject && subject.title.toLowerCase().includes(q))
-      );
-    }).slice(0, 7);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/subjects?limit=50&sort=order&order=asc")
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const json = await res.json();
+        return json?.success ? (json.data as SubjectSummaryDto[]) : null;
+      })
+      .then((data) => {
+        if (!cancelled && data) setSubjects(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/lessons?search=${encodeURIComponent(q)}&limit=7&sort=order&order=asc`
+        );
+        const json = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !json.success) {
+          setSearchError(json?.error?.message || "Search failed.");
+          setSearchResults([]);
+          return;
+        }
+        setSearchResults(json.data as LessonSummaryDto[]);
+        setSearchError(null);
+      } catch {
+        if (!cancelled) {
+          setSearchError("Network error during search.");
+          setSearchResults([]);
+        }
+      } finally {
+        if (!cancelled) setSearchLoading(false);
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [searchQuery]);
 
+  const initials = user?.name
+    ? user.name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? "")
+        .join("")
+    : "";
+
   const completedCount = progress.completedLessons.length;
-  const totalCount = ALL_LESSONS.length;
+  const totalCount = useMemo(
+    () => subjects.reduce((sum, s) => sum + s.lessonCount, 0),
+    [subjects]
+  );
   const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   return (
@@ -162,7 +208,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <Suspense fallback={<div className="flex-1" />}>
-          <DesktopNavLinks />
+          <DesktopNavLinks subjects={subjects} />
         </Suspense>
 
         <div className="p-4 m-3 rounded-xl bg-white/5 border border-white/10">
@@ -179,6 +225,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p className="text-[11px] text-slate-400 mt-2">
             {completedCount} of {totalCount} topics mastered
           </p>
+          {user && streak && (
+            <div className="mt-2.5 pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px]">
+              <span className="text-slate-300">Learning Streak</span>
+              <span className="font-bold text-amber-300">
+                {streak.currentStreak} day{streak.currentStreak === 1 ? "" : "s"}
+              </span>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -305,7 +359,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchQuery(val);
+                  if (val.trim()) {
+                    setSearchLoading(true);
+                    setSearchError(null);
+                  } else {
+                    setSearchLoading(false);
+                    setSearchResults([]);
+                  }
+                }}
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                 placeholder="Search topics (e.g. XLOOKUP, DAX, Star Schema, SQL)..."
@@ -315,34 +379,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             {searchFocused && searchQuery.trim().length > 0 && (
               <div className="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-40">
-                {searchResults.length === 0 ? (
+                {searchLoading ? (
+                  <div className="p-4 text-xs text-slate-500 text-center">
+                    Searching curriculum...
+                  </div>
+                ) : searchError ? (
+                  <div className="p-4 text-xs text-rose-700 text-center">
+                    {searchError}
+                  </div>
+                ) : searchResults.length === 0 ? (
                   <div className="p-4 text-sm text-slate-500 text-center">
                     No topics found for &ldquo;{searchQuery}&rdquo;
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-                    {searchResults.map((res) => {
-                      const sub = SUBJECTS.find((s) => s.id === res.subjectId);
-                      return (
-                        <button
-                          key={res.id}
-                          type="button"
-                          onMouseDown={() => {
-                            setSearchQuery("");
-                            router.push(`/library/${res.subjectId}/${res.slug}`);
-                          }}
-                          className="w-full text-left px-4 py-3 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#0B1F3A] truncate">
-                              {res.title}
-                            </p>
-                            <p className="text-xs text-slate-500 truncate">{sub?.title}</p>
-                          </div>
-                          <LevelBadge level={res.level} />
-                        </button>
-                      );
-                    })}
+                    {searchResults.map((res) => (
+                      <button
+                        key={res.id}
+                        type="button"
+                        onMouseDown={() => {
+                          setSearchQuery("");
+                          router.push(`/library/${res.subjectSlug}/${res.slug}`);
+                        }}
+                        className="w-full text-left px-4 py-3 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#0B1F3A] truncate">
+                            {res.title}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {res.subjectTitle}
+                          </p>
+                        </div>
+                        <LevelBadge level={res.level} />
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
@@ -418,6 +489,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Page Body */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+          {(syncNotice || syncError) && (
+            <div
+              className={`mb-4 px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
+                syncError
+                  ? "bg-rose-50 border-rose-200 text-rose-800"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-900"
+              }`}
+              role="status"
+            >
+              <span>{syncError ?? syncNotice}</span>
+              <button
+                type="button"
+                onClick={dismissSyncNotice}
+                className="text-[11px] font-bold underline shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {children}
         </main>
       </div>

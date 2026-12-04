@@ -11,10 +11,12 @@ interface InitialProfileUser {
   role: "LEARNER" | "CONTENT_EDITOR" | "ADMIN";
   status: "ACTIVE" | "SUSPENDED";
   emailVerifiedAt: string | null;
+  createdAt: string;
   profile: {
     bio: string | null;
     targetRole: string | null;
     experienceLevel: "Beginner" | "Intermediate" | "Advanced" | null;
+    avatarUrl: string | null;
     timezone: string;
   } | null;
   preference: {
@@ -39,6 +41,12 @@ export function ProfileClient({
   const [experienceLevel, setExperienceLevel] = useState<
     "Beginner" | "Intermediate" | "Advanced" | ""
   >(initialUser.profile?.experienceLevel || "");
+  const [avatarUrl, setAvatarUrl] = useState(
+    initialUser.profile?.avatarUrl || ""
+  );
+  const [timezone, setTimezone] = useState(
+    initialUser.profile?.timezone || "UTC"
+  );
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(
     initialUser.preference?.dailyGoalMinutes ?? 20
   );
@@ -68,25 +76,27 @@ export function ProfileClient({
     setSavingProfile(true);
 
     try {
-      const res = await fetch("/api/users/me", {
+      const res = await fetch("/api/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
           name,
-          bio,
-          targetRole,
+          bio: bio.trim() === "" ? null : bio,
+          targetRole: targetRole.trim() === "" ? null : targetRole,
           experienceLevel: experienceLevel || null,
+          avatarUrl: avatarUrl.trim() === "" ? null : avatarUrl.trim(),
+          timezone: timezone.trim() || "UTC",
           dailyGoalMinutes: Number(dailyGoalMinutes),
-          preferredTrack: preferredTrack || null,
+          preferredTrack: preferredTrack.trim() === "" ? null : preferredTrack,
         }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        setProfileErr(data?.error?.message || "Failed to update profile.");
+      if (!res.ok || !data.success) {
+        setProfileErr(data?.error?.message || data?.message || "Failed to update profile.");
         return;
       }
-      setProfileMsg("Profile and preferences saved.");
+      setProfileMsg(data?.message || "Profile and preferences saved.");
       await refreshSession();
     } catch {
       setProfileErr("Network error while saving profile.");
@@ -168,6 +178,11 @@ export function ProfileClient({
                 Email Not Verified
               </span>
             )}
+            {" "}• Member since{" "}
+            {new Date(initialUser.createdAt).toLocaleDateString("en-US", {
+              month: "short",
+              year: "numeric",
+            })}
           </p>
         </div>
 
@@ -292,6 +307,47 @@ export function ProfileClient({
               placeholder="e.g. SQL, Power BI, DAX, Python"
               className="w-full px-3.5 py-2 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 outline-none"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#0B1F3A] mb-1">
+                Avatar URL
+              </label>
+              <input
+                type="text"
+                value={avatarUrl}
+                onChange={(e) => setAvatarUrl(e.target.value)}
+                placeholder="https://... or /icons/..."
+                className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-[#0B1F3A]">
+                  Timezone
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTimezone(
+                      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+                    )
+                  }
+                  className="text-[11px] font-semibold text-emerald-600 hover:underline"
+                >
+                  Auto-detect
+                </button>
+              </div>
+              <input
+                type="text"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                placeholder="UTC, Asia/Kolkata, America/New_York"
+                className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 outline-none"
+              />
+            </div>
           </div>
 
           <div>

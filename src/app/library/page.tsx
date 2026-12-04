@@ -1,41 +1,144 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { SUBJECTS } from "@/data/subjects";
-import { ALL_LESSONS } from "@/data/lessons";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { makeLessonKey } from "@/utils/formatters";
 import { LevelBadge } from "@/components/common/LevelBadge";
-import { IconBookmark, IconCheck, IconSearch, SubjectIcon } from "@/components/common/Icons";
+import {
+  IconBookmark,
+  IconCheck,
+  IconSearch,
+  SubjectIcon,
+} from "@/components/common/Icons";
 import { DifficultyLevel } from "@/utils/types";
+import type { LessonSummaryDto, SubjectSummaryDto } from "@/types/curriculum";
 
 export default function LibraryPage() {
   const { progress } = useLearningProgress();
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
   const [selectedLevel, setSelectedLevel] = useState<"All" | DifficultyLevel>("All");
   const [statusFilter, setStatusFilter] = useState<"all" | "completed" | "saved">("all");
 
+  const [subjects, setSubjects] = useState<SubjectSummaryDto[]>([]);
+  const [subjectsLoading, setSubjectsLoading] = useState(true);
+  const [subjectsError, setSubjectsError] = useState<string | null>(null);
+  const [subjectsReloadTick, setSubjectsReloadTick] = useState(0);
+
+  const [lessons, setLessons] = useState<LessonSummaryDto[]>([]);
+  const [lessonsLoading, setLessonsLoading] = useState(false);
+  const [lessonsError, setLessonsError] = useState<string | null>(null);
+  const [lessonsReloadTick, setLessonsReloadTick] = useState(0);
+
+  // Debounce keyword search
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), 200);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Fetch published subjects from /api/subjects
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSubjects() {
+      try {
+        const res = await fetch("/api/subjects?limit=50&sort=order&order=asc");
+        const json = await res.json();
+        if (cancelled) return;
+        if (!res.ok || !json.success) {
+          setSubjectsError(json?.error?.message || "Failed to load subjects.");
+          return;
+        }
+        setSubjects(json.data as SubjectSummaryDto[]);
+        setSubjectsError(null);
+      } catch {
+        if (!cancelled) {
+          setSubjectsError("Network error while loading curriculum subjects.");
+        }
+      } finally {
+        if (!cancelled) setSubjectsLoading(false);
+      }
+    }
+
+    void loadSubjects();
+    return () => {
+      cancelled = true;
+    };
+  }, [subjectsReloadTick]);
+
+  const isFiltered =
+    selectedSubject !== "all" ||
+    selectedLevel !== "All" ||
+    statusFilter !== "all" ||
+    debouncedQuery.length > 0;
+
+  // Fetch matching published lessons from /api/lessons whenever filters/search are active
+  useEffect(() => {
+    if (!isFiltered) return;
+    let cancelled = false;
+
+    async function loadLessons() {
+      try {
+        const params = new URLSearchParams({
+          limit: "200",
+          sort: "order",
+          order: "asc",
+        });
+        if (debouncedQuery) params.set("search", debouncedQuery);
+        if (selectedSubject !== "all") params.set("subject", selectedSubject);
+        if (selectedLevel !== "All") params.set("level", selectedLevel);
+
+        const res = await fetch(`/api/lessons?${params.toString()}`);
+        const json = await res.json();
+        if (cancelled) return;
+
+        if (!res.ok || !json.success) {
+          setLessonsError(json?.error?.message || "Failed to load lessons.");
+          return;
+        }
+        setLessons(json.data as LessonSummaryDto[]);
+        setLessonsError(null);
+      } catch {
+        if (!cancelled) {
+          setLessonsError("Network error while searching lessons.");
+        }
+      } finally {
+        if (!cancelled) setLessonsLoading(false);
+      }
+    }
+
+    void loadLessons();
+    return () => {
+      cancelled = true;
+    };
+  }, [isFiltered, debouncedQuery, selectedSubject, selectedLevel, lessonsReloadTick]);
+
+  const totalTopicsCount = useMemo(
+    () => subjects.reduce((sum, sub) => sum + sub.lessonCount, 0),
+    [subjects]
+  );
+
   const filteredLessons = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return ALL_LESSONS.filter((lesson) => {
-      if (selectedSubject !== "all" && lesson.subjectId !== selectedSubject) return false;
-      if (selectedLevel !== "All" && lesson.level !== selectedLevel) return false;
-
-      const key = makeLessonKey(lesson.subjectId, lesson.slug);
-      if (statusFilter === "completed" && !progress.completedLessons.includes(key)) return false;
-      if (statusFilter === "saved" && !progress.savedLessons.includes(key)) return false;
-
-      if (q) {
-        return (
-          lesson.title.toLowerCase().includes(q) ||
-          lesson.simpleIntro.toLowerCase().includes(q)
-        );
+    if (!isFiltered) return [];
+    return lessons.filter((lesson) => {
+      const key = makeLessonKey(lesson.subjectSlug, lesson.slug);
+      if (statusFilter === "completed" && !progress.completedLessons.includes(key)) {
+        return false;
+      }
+      if (statusFilter === "saved" && !progress.savedLessons.includes(key)) {
+        return false;
       }
       return true;
     });
-  }, [query, selectedSubject, selectedLevel, statusFilter, progress]);
+  }, [isFiltered, lessons, statusFilter, progress.completedLessons, progress.savedLessons]);
+
+  const triggerLessonsReload = () => {
+    setLessonsLoading(true);
+    setLessonsError(null);
+    setLessonsReloadTick((t) => t + 1);
+  };
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -45,10 +148,12 @@ export default function LibraryPage() {
             Learning Library
           </span>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#0B1F3A] mt-1">
-            Explore All Subjects & Topics
+            Explore All Subjects &amp; Topics
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            {ALL_LESSONS.length} structured lessons across 10 core Data Analytics & Power BI subjects.
+            {totalTopicsCount > 0
+              ? `${totalTopicsCount} structured lessons across ${subjects.length} core Data Analytics & Power BI subjects.`
+              : "Browse structured Data Analytics & Power BI lessons."}
           </p>
         </div>
       </div>
@@ -61,7 +166,10 @@ export default function LibraryPage() {
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (e.target.value.trim()) setLessonsLoading(true);
+              }}
               placeholder="Filter by topic name..."
               className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none"
             />
@@ -69,12 +177,17 @@ export default function LibraryPage() {
 
           <select
             value={selectedSubject}
-            onChange={(e) => setSelectedSubject(e.target.value)}
+            onChange={(e) => {
+              setSelectedSubject(e.target.value);
+              if (e.target.value !== "all") setLessonsLoading(true);
+            }}
             className="px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none"
           >
-            <option value="all">All 10 Subjects</option>
-            {SUBJECTS.map((s) => (
-              <option key={s.id} value={s.id}>
+            <option value="all">
+              All {subjects.length > 0 ? subjects.length : ""} Subjects
+            </option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.slug}>
                 {s.title}
               </option>
             ))}
@@ -85,7 +198,10 @@ export default function LibraryPage() {
               <button
                 key={lvl}
                 type="button"
-                onClick={() => setSelectedLevel(lvl)}
+                onClick={() => {
+                  setSelectedLevel(lvl);
+                  if (lvl !== "All") setLessonsLoading(true);
+                }}
                 className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all ${
                   selectedLevel === lvl
                     ? "bg-white text-[#0B1F3A] shadow-xs"
@@ -110,7 +226,10 @@ export default function LibraryPage() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setStatusFilter(tab.id)}
+                onClick={() => {
+                  setStatusFilter(tab.id);
+                  if (tab.id !== "all") setLessonsLoading(true);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                   statusFilter === tab.id
                     ? "bg-[#0B1F3A] text-white"
@@ -122,72 +241,126 @@ export default function LibraryPage() {
             ))}
           </div>
           <span className="text-xs text-slate-500 font-medium">
-            Showing {filteredLessons.length} of {ALL_LESSONS.length} topics
+            {isFiltered
+              ? `Showing ${filteredLessons.length} matching topics`
+              : `${subjects.length} subjects • ${totalTopicsCount} topics`}
           </span>
         </div>
       </div>
 
       {/* Subject Cards Quick Jump (shown when unfiltered) */}
-      {selectedSubject === "all" && selectedLevel === "All" && statusFilter === "all" && !query.trim() && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {SUBJECTS.map((sub, idx) => {
-            const subLessons = ALL_LESSONS.filter((l) => l.subjectId === sub.id);
-            const doneCount = subLessons.filter((l) =>
-              progress.completedLessons.includes(makeLessonKey(l.subjectId, l.slug))
-            ).length;
-            const pct = subLessons.length ? Math.round((doneCount / subLessons.length) * 100) : 0;
-            return (
-              <Link
-                key={sub.id}
-                href={`/library/${sub.id}`}
-                className="card-surface card-surface-hover p-5 flex flex-col justify-between"
+      {!isFiltered && (
+        <>
+          {subjectsLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="card-surface p-5 h-40 animate-pulse bg-slate-100/70" />
+              ))}
+            </div>
+          ) : subjectsError ? (
+            <div className="card-surface p-8 text-center space-y-3 border border-rose-200 bg-rose-50/40">
+              <p className="text-sm font-bold text-rose-800">{subjectsError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubjectsLoading(true);
+                  setSubjectsError(null);
+                  setSubjectsReloadTick((t) => t + 1);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0B1F3A] text-white hover:bg-[#132B4C]"
               >
-                <div>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: sub.bgTint, color: sub.accentColor }}
-                      >
-                        <SubjectIcon name={sub.iconName} className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Subject {idx + 1}
+                Retry Loading Subjects
+              </button>
+            </div>
+          ) : subjects.length === 0 ? (
+            <div className="card-surface p-10 text-center">
+              <p className="text-sm font-semibold text-[#0B1F3A]">
+                No published subjects available yet
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Seed or publish subjects in PostgreSQL to display the library.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {subjects.map((sub, idx) => {
+                const doneCount = progress.completedLessons.filter((k) =>
+                  k.startsWith(`${sub.slug}/`)
+                ).length;
+                const pct = sub.lessonCount
+                  ? Math.round((doneCount / sub.lessonCount) * 100)
+                  : 0;
+                return (
+                  <Link
+                    key={sub.id}
+                    href={`/library/${sub.slug}`}
+                    className="card-surface card-surface-hover p-5 flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: sub.bgTint, color: sub.accentColor }}
+                          >
+                            <SubjectIcon name={sub.iconName} className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              Subject {idx + 1}
+                            </span>
+                            <h2 className="text-base font-bold text-[#0B1F3A]">{sub.title}</h2>
+                          </div>
+                        </div>
+                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                          {sub.lessonCount} topics
                         </span>
-                        <h2 className="text-base font-bold text-[#0B1F3A]">{sub.title}</h2>
                       </div>
+                      <p className="text-xs text-slate-600 mt-3 leading-relaxed">
+                        {sub.description}
+                      </p>
                     </div>
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                      {subLessons.length} topics
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 mt-3 leading-relaxed">
-                    {sub.description}
-                  </p>
-                </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
-                  <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${pct}%`, backgroundColor: sub.accentColor }}
-                    />
-                  </div>
-                  <span className="text-xs font-bold text-[#0B1F3A] whitespace-nowrap">
-                    {doneCount}/{subLessons.length} done
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
+                      <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${pct}%`, backgroundColor: sub.accentColor }}
+                        />
+                      </div>
+                      <span className="text-xs font-bold text-[#0B1F3A] whitespace-nowrap">
+                        {doneCount}/{sub.lessonCount} done
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
 
       {/* Filtered Topic List */}
-      {(selectedSubject !== "all" || selectedLevel !== "All" || statusFilter !== "all" || query.trim() !== "") && (
+      {isFiltered && (
         <div className="space-y-2.5">
-          {filteredLessons.length === 0 ? (
+          {lessonsLoading ? (
+            <div className="space-y-2.5">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="card-surface p-5 h-24 animate-pulse bg-slate-100/70" />
+              ))}
+            </div>
+          ) : lessonsError ? (
+            <div className="card-surface p-8 text-center space-y-3 border border-rose-200 bg-rose-50/40">
+              <p className="text-sm font-bold text-rose-800">{lessonsError}</p>
+              <button
+                type="button"
+                onClick={triggerLessonsReload}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#0B1F3A] text-white"
+              >
+                Retry Search
+              </button>
+            </div>
+          ) : filteredLessons.length === 0 ? (
             <div className="card-surface p-10 text-center">
               <p className="text-sm font-semibold text-[#0B1F3A]">No matching topics found</p>
               <p className="text-xs text-slate-500 mt-1">
@@ -196,25 +369,30 @@ export default function LibraryPage() {
             </div>
           ) : (
             filteredLessons.map((lesson) => {
-              const sub = SUBJECTS.find((s) => s.id === lesson.subjectId);
-              const key = makeLessonKey(lesson.subjectId, lesson.slug);
+              const key = makeLessonKey(lesson.subjectSlug, lesson.slug);
               const isDone = progress.completedLessons.includes(key);
               const isSaved = progress.savedLessons.includes(key);
               return (
                 <Link
                   key={lesson.id}
-                  href={`/library/${lesson.subjectId}/${lesson.slug}`}
+                  href={`/library/${lesson.subjectSlug}/${lesson.slug}`}
                   className="card-surface card-surface-hover p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-bold text-slate-500">{sub?.shortTitle}</span>
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {lesson.subjectShortTitle}
+                      </span>
                       <span className="text-slate-300">•</span>
                       <LevelBadge level={lesson.level} />
-                      <span className="text-xs text-slate-400">{lesson.estimatedMinutes} min</span>
+                      <span className="text-xs text-slate-400">
+                        {lesson.estimatedMinutes} min
+                      </span>
                     </div>
                     <h3 className="text-base font-bold text-[#0B1F3A] mt-1">{lesson.title}</h3>
-                    <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">{lesson.simpleIntro}</p>
+                    <p className="text-xs text-slate-600 mt-0.5 line-clamp-1">
+                      {lesson.simpleIntro}
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
