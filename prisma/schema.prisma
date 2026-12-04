@@ -1,0 +1,766 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum Role {
+  LEARNER
+  CONTENT_EDITOR
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ContentStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum DifficultyLevel {
+  Beginner
+  Intermediate
+  Advanced
+}
+
+enum LessonProgressStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ResourceType {
+  SVG
+  PDF
+  CSV
+  LINK
+}
+
+enum PracticeTrack {
+  EXCEL
+  SQL
+  PYTHON
+  STATISTICS
+  POWER_BI
+  DAX
+}
+
+enum InterviewCategory {
+  Conceptual
+  Scenario
+  Technical
+  Behavioral
+}
+
+enum InterviewAttemptMode {
+  LESSON_QUICK_CHECK
+  MOCK_QUIZ
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
+enum DataSource {
+  WEB
+  LOCAL_MIGRATION
+}
+
+enum ChecklistSection {
+  CLEANING
+  DASHBOARD
+  PRESENTATION
+}
+
+enum ProjectProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ProjectSubmissionStatus {
+  SUBMITTED
+  REVIEWED
+}
+
+enum NotificationType {
+  ACHIEVEMENT
+  STREAK
+  SYSTEM
+  CONTENT
+}
+
+enum AchievementRuleType {
+  COMPLETED_LESSONS
+  PASSED_QUIZZES
+  SOLVED_CHALLENGES
+  COMPLETED_PROJECTS
+  PRACTICED_INTERVIEWS
+  SUBJECT_LESSONS_COMPLETED
+}
+
+// ============================================================================
+// 1. USER & AUTHENTICATION FOUNDATION
+// ============================================================================
+
+model User {
+  id              String        @id @default(uuid())
+  email           String        @unique
+  passwordHash    String
+  name            String
+  role            Role          @default(LEARNER)
+  status          AccountStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  acceptedTermsAt DateTime?
+  lastLoginAt     DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  profile                 UserProfile?
+  preference              UserPreference?
+  streak                  LearningStreak?
+  sessions                Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  lessonProgress          LessonProgress[]
+  bookmarks               Bookmark[]
+  learningActivities      LearningActivity[]
+  quizAttempts            QuizAttempt[]
+  practiceSubmissions     PracticeSubmission[]
+  interviewPractices      UserInterviewPractice[]
+  interviewAttempts       InterviewAttempt[]
+  projectProgress         ProjectProgress[]
+  projectChecklists       ProjectChecklistProgress[]
+  projectSubmissions      ProjectSubmission[]
+  achievements            UserAchievement[]
+  notifications           Notification[]
+  auditLogs               AuditLog[]               @relation("AuditActor")
+
+  @@index([role, status])
+}
+
+model UserProfile {
+  id              String           @id @default(uuid())
+  userId          String           @unique
+  bio             String?
+  targetRole      String?
+  experienceLevel DifficultyLevel?
+  avatarUrl       String?
+  timezone        String           @default("UTC")
+  updatedAt       DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserPreference {
+  id                     String   @id @default(uuid())
+  userId                 String   @unique
+  dailyGoalMinutes       Int      @default(20)
+  preferredSqlDialect    String?
+  preferredTrack         String?
+  emailAchievementAlerts Boolean  @default(true)
+  emailWeeklyDigest      Boolean  @default(false)
+  inAppToasts            Boolean  @default(true)
+  updatedAt              DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  ipAddress String?
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ============================================================================
+// 2. CURRICULUM & RESOURCES
+// ============================================================================
+
+model Subject {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  shortTitle  String
+  description String
+  levelRange  String
+  accentColor String
+  bgTint      String
+  iconName    String
+  outcomes    Json
+  sortOrder   Int           @default(0)
+  status      ContentStatus @default(PUBLISHED)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  lessons            Lesson[]
+  interviewQuestions InterviewQuestion[]
+
+  @@index([status, sortOrder])
+}
+
+model Lesson {
+  id                  String          @id @default(cuid())
+  sourceId            String?         @unique
+  subjectId           String
+  slug                String
+  title               String
+  level               DifficultyLevel
+  estimatedMinutes    Int
+  sortOrder           Int             @default(0)
+  simpleIntro         String
+  whyItMatters        String
+  realLifeExample     Json
+  visual              Json
+  stepByStep          Json
+  practicalExample    Json
+  commonMistakes      Json
+  practiceExercise    Json
+  interactiveActivity Json
+  keyTakeaways        Json
+  relatedSlugs        Json?
+  status              ContentStatus   @default(PUBLISHED)
+  version             Int             @default(1)
+  publishedAt         DateTime?
+  deletedAt           DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  subject            Subject             @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  resources          LessonResource[]
+  quiz               Quiz?
+  interviewQuestions InterviewQuestion[]
+  progress           LessonProgress[]
+  bookmarks          Bookmark[]
+
+  @@unique([subjectId, slug])
+  @@index([subjectId, status, sortOrder])
+  @@index([level])
+}
+
+model LessonResource {
+  id           String       @id @default(cuid())
+  lessonId     String
+  title        String
+  resourceType ResourceType
+  url          String
+  sortOrder    Int          @default(0)
+  createdAt    DateTime     @default(now())
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, sortOrder])
+}
+
+// ============================================================================
+// 3. LEARNING PROGRESS, BOOKMARKS, ACTIVITY & STREAKS
+// ============================================================================
+
+model LessonProgress {
+  id                 String               @id @default(uuid())
+  userId             String
+  lessonId           String
+  status             LessonProgressStatus @default(IN_PROGRESS)
+  readingProgressPct Int                  @default(0)
+  timeSpentSeconds   Int                  @default(0)
+  startedAt          DateTime             @default(now())
+  lastVisitedAt      DateTime             @default(now())
+  completedAt        DateTime?
+  updatedAt          DateTime             @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId, lastVisitedAt(sort: Desc)])
+  @@index([userId, status])
+}
+
+model Bookmark {
+  id        String   @id @default(uuid())
+  userId    String
+  lessonId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model LearningActivity {
+  id                  String   @id @default(uuid())
+  userId              String
+  activityDate        DateTime @db.Date
+  lessonsVisited      Int      @default(0)
+  lessonsCompleted    Int      @default(0)
+  quizzesSubmitted    Int      @default(0)
+  practiceSubmitted   Int      @default(0)
+  interviewsPracticed Int      @default(0)
+  minutesSpent        Int      @default(0)
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, activityDate])
+  @@index([userId, activityDate])
+}
+
+model LearningStreak {
+  id               String    @id @default(uuid())
+  userId           String    @unique
+  currentStreak    Int       @default(0)
+  longestStreak    Int       @default(0)
+  lastActivityDate DateTime? @db.Date
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================================
+// 4. QUIZ SYSTEM
+// ============================================================================
+
+model Quiz {
+  id              String        @id @default(cuid())
+  lessonId        String        @unique
+  title           String
+  passingScorePct Int           @default(60)
+  status          ContentStatus @default(PUBLISHED)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  lesson    Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  questions QuizQuestion[]
+  attempts  QuizAttempt[]
+}
+
+model QuizQuestion {
+  id          String   @id @default(cuid())
+  quizId      String
+  sourceId    String
+  prompt      String
+  explanation String
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  quiz      Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  options   QuizOption[]
+  responses QuizResponse[]
+
+  @@unique([quizId, sourceId])
+  @@index([quizId, sortOrder])
+}
+
+model QuizOption {
+  id         String  @id @default(cuid())
+  questionId String
+  label      String
+  isCorrect  Boolean @default(false)
+  sortOrder  Int     @default(0)
+
+  question  QuizQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  responses QuizResponse[]
+
+  @@unique([questionId, sortOrder])
+  @@index([questionId])
+}
+
+model QuizAttempt {
+  id          String        @id @default(uuid())
+  userId      String
+  quizId      String
+  status      AttemptStatus @default(IN_PROGRESS)
+  score       Int           @default(0)
+  total       Int           @default(0)
+  passed      Boolean       @default(false)
+  source      DataSource    @default(WEB)
+  startedAt   DateTime      @default(now())
+  submittedAt DateTime?
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz      Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  responses QuizResponse[]
+
+  @@index([userId, quizId, submittedAt(sort: Desc)])
+}
+
+model QuizResponse {
+  id               String  @id @default(uuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String?
+  isCorrect        Boolean @default(false)
+
+  attempt        QuizAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOption QuizOption?  @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+
+  @@unique([attemptId, questionId])
+}
+
+// ============================================================================
+// 5. PRACTICE ZONE
+// ============================================================================
+
+model PracticeChallenge {
+  id              String          @id @default(cuid())
+  slug            String          @unique
+  track           PracticeTrack
+  level           DifficultyLevel
+  title           String
+  scenario        String
+  sampleTable     Json?
+  prompt          String
+  acceptedAnswers Json
+  placeholder     String
+  hint            String
+  solutionCode    String
+  explanation     String
+  status          ContentStatus   @default(PUBLISHED)
+  sortOrder       Int             @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  submissions PracticeSubmission[]
+
+  @@index([track, level, status])
+}
+
+model PracticeSubmission {
+  id              String     @id @default(uuid())
+  userId          String
+  challengeId     String
+  submittedAnswer String
+  isCorrect       Boolean
+  usedHint        Boolean    @default(false)
+  source          DataSource @default(WEB)
+  submittedAt     DateTime   @default(now())
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge PracticeChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@index([userId, challengeId, submittedAt(sort: Desc)])
+  @@index([userId, isCorrect])
+}
+
+// ============================================================================
+// 6. INTERVIEW PREPARATION
+// ============================================================================
+
+model InterviewQuestion {
+  id                      String            @id @default(cuid())
+  slug                    String            @unique
+  subjectId               String
+  lessonId                String
+  question                String
+  difficulty              DifficultyLevel
+  category                InterviewCategory
+  whatInterviewerLooksFor String
+  sampleAnswer            String
+  keyPoints               Json
+  followUpTip             String?
+  quickCheckPrompt        String?
+  quickCheckExplanation   String?
+  sortOrder               Int               @default(0)
+  status                  ContentStatus     @default(PUBLISHED)
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+
+  subject        Subject                 @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  lesson         Lesson                  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  options        InterviewOption[]
+  practicedUsers UserInterviewPractice[]
+  responses      InterviewResponse[]
+
+  @@index([subjectId, difficulty, category, status])
+  @@index([lessonId, sortOrder])
+}
+
+model InterviewOption {
+  id         String  @id @default(cuid())
+  questionId String
+  label      String
+  isCorrect  Boolean @default(false)
+  sortOrder  Int     @default(0)
+
+  question  InterviewQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  responses InterviewResponse[]
+
+  @@unique([questionId, sortOrder])
+  @@index([questionId])
+}
+
+model UserInterviewPractice {
+  id          String   @id @default(uuid())
+  userId      String
+  questionId  String
+  practicedAt DateTime @default(now())
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question InterviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([userId, practicedAt(sort: Desc)])
+}
+
+model InterviewAttempt {
+  id               String               @id @default(uuid())
+  userId           String
+  mode             InterviewAttemptMode
+  subjectFilter    String?
+  difficultyFilter DifficultyLevel?
+  status           AttemptStatus        @default(IN_PROGRESS)
+  score            Int                  @default(0)
+  total            Int                  @default(0)
+  startedAt        DateTime             @default(now())
+  submittedAt      DateTime?
+
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responses InterviewResponse[]
+
+  @@index([userId, submittedAt(sort: Desc)])
+}
+
+model InterviewResponse {
+  id               String  @id @default(uuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String?
+  isCorrect        Boolean @default(false)
+
+  attempt        InterviewAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       InterviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOption InterviewOption?  @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+
+  @@unique([attemptId, questionId])
+}
+
+// ============================================================================
+// 7. PORTFOLIO PROJECTS
+// ============================================================================
+
+model Project {
+  id                    String          @id @default(cuid())
+  slug                  String          @unique
+  title                 String
+  domain                String
+  level                 DifficultyLevel
+  duration              String
+  tools                 Json
+  businessProblem       String
+  objective             String
+  datasetStructure      Json
+  sampleCsvFilename     String
+  sampleCsvContent      String
+  cleaningSteps         Json
+  analysisProcess       Json
+  kpis                  Json
+  dashboardRequirements Json
+  expectedInsights      Json
+  presentationTips      Json
+  sortOrder             Int             @default(0)
+  status                ContentStatus   @default(PUBLISHED)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  checklistItems ProjectChecklistItem[]
+  progress       ProjectProgress[]
+  submissions    ProjectSubmission[]
+
+  @@index([status, sortOrder])
+  @@index([level])
+}
+
+model ProjectChecklistItem {
+  id        String           @id @default(cuid())
+  projectId String
+  section   ChecklistSection
+  label     String
+  sortOrder Int              @default(0)
+
+  project   Project                    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  progress  ProjectChecklistProgress[]
+
+  @@unique([projectId, section, sortOrder])
+  @@index([projectId])
+}
+
+model ProjectProgress {
+  id            String                @id @default(uuid())
+  userId        String
+  projectId     String
+  status        ProjectProgressStatus @default(NOT_STARTED)
+  completionPct Int                   @default(0)
+  completedAt   DateTime?
+  updatedAt     DateTime              @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@index([userId, status])
+}
+
+model ProjectChecklistProgress {
+  id              String    @id @default(uuid())
+  userId          String
+  checklistItemId String
+  completed       Boolean   @default(false)
+  completedAt     DateTime?
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checklistItem ProjectChecklistItem @relation(fields: [checklistItemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, checklistItemId])
+}
+
+model ProjectSubmission {
+  id            String                  @id @default(uuid())
+  userId        String
+  projectId     String
+  githubUrl     String?
+  liveUrl       String?
+  attachmentUrl String?
+  notes         String?
+  status        ProjectSubmissionStatus @default(SUBMITTED)
+  submittedAt   DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, projectId])
+}
+
+// ============================================================================
+// 8. ACHIEVEMENTS & PLATFORM MANAGEMENT
+// ============================================================================
+
+model Achievement {
+  id           String              @id @default(cuid())
+  slug         String              @unique
+  title        String
+  description  String
+  badgeColor   String
+  criteriaText String
+  ruleType     AchievementRuleType
+  threshold    Int
+  subjectSlug  String?
+  isActive     Boolean             @default(true)
+  sortOrder    Int                 @default(0)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  unlocks UserAchievement[]
+}
+
+model UserAchievement {
+  id            String   @id @default(uuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId, unlockedAt(sort: Desc)])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  linkUrl   String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+}
+
+model SystemSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  actorUser User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model RateLimitBucket {
+  key       String   @id
+  count     Int      @default(0)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}

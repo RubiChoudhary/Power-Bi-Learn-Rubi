@@ -15,6 +15,7 @@ import {
 import { ALL_LESSONS } from "@/data/lessons";
 import { SUBJECTS } from "@/data/subjects";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
+import { useAuth } from "@/context/AuthContext";
 import { LevelBadge } from "@/components/common/LevelBadge";
 
 const NAV_ITEMS = [
@@ -114,9 +115,20 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { progress } = useLearningProgress();
+  const { user, isLoading: authLoading, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+
+  const initials = useMemo(() => {
+    if (!user?.name) return "";
+    return user.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("");
+  }, [user?.name]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -197,6 +209,68 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Suspense fallback={null}>
               <MobileNavLinks onNavigate={() => setMobileOpen(false)} />
             </Suspense>
+
+            <div className="mt-6 pt-4 border-t border-white/10 space-y-2">
+              {user ? (
+                <>
+                  <Link
+                    href="/profile"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/10 text-xs font-semibold text-white"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-emerald-500 text-[#061326] font-bold flex items-center justify-center shrink-0">
+                      {initials || "U"}
+                    </span>
+                    <span className="truncate">{user.name}</span>
+                  </Link>
+                  {(user.role === "CONTENT_EDITOR" || user.role === "ADMIN") && (
+                    <Link
+                      href="/editor"
+                      onClick={() => setMobileOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-white/10"
+                    >
+                      Editor Workspace
+                    </Link>
+                  )}
+                  {user.role === "ADMIN" && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setMobileOpen(false)}
+                      className="block px-3 py-2 rounded-xl text-xs font-semibold text-emerald-300 hover:bg-white/10"
+                    >
+                      Admin Console
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      void logout();
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-rose-300 hover:bg-white/10"
+                  >
+                    Sign Out
+                  </button>
+                </>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="px-3 py-2 rounded-xl text-xs font-semibold text-center bg-white/10 text-white hover:bg-white/15"
+                  >
+                    Sign In
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={() => setMobileOpen(false)}
+                    className="px-3 py-2 rounded-xl text-xs font-semibold text-center bg-emerald-500 text-[#061326] hover:bg-emerald-400"
+                  >
+                    Create Account
+                  </Link>
+                </div>
+              )}
+            </div>
           </aside>
         </div>
       )}
@@ -275,13 +349,70 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          <div className="hidden md:flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/practice"
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0B1F3A] text-white hover:bg-[#132B4C] transition-colors"
+              className="hidden lg:inline-flex px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0B1F3A] text-white hover:bg-[#132B4C] transition-colors"
             >
               Practice Zone
             </Link>
+
+            {authLoading ? (
+              <div className="w-24 h-8 rounded-xl bg-slate-100 animate-pulse" />
+            ) : user ? (
+              <div className="flex items-center gap-2">
+                {(user.role === "CONTENT_EDITOR" || user.role === "ADMIN") && (
+                  <Link
+                    href="/editor"
+                    className="hidden sm:inline-flex px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 text-[#0B1F3A] hover:bg-slate-50"
+                  >
+                    Editor
+                  </Link>
+                )}
+                {user.role === "ADMIN" && (
+                  <Link
+                    href="/admin"
+                    className="hidden sm:inline-flex px-3 py-1.5 rounded-xl text-xs font-semibold bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100"
+                  >
+                    Admin
+                  </Link>
+                )}
+                <Link
+                  href="/profile"
+                  className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
+                  title={`${user.name} (${user.role})`}
+                >
+                  <span className="w-7 h-7 rounded-lg bg-emerald-500 text-[#061326] text-xs font-bold flex items-center justify-center">
+                    {initials || "U"}
+                  </span>
+                  <span className="hidden sm:inline text-xs font-semibold text-[#0B1F3A] max-w-[110px] truncate">
+                    {user.name}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="hidden sm:inline-flex px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50"
+                >
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/login"
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 text-[#0B1F3A] hover:bg-slate-50 transition-colors"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/register"
+                  className="hidden sm:inline-flex px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+                >
+                  Sign Up
+                </Link>
+              </div>
+            )}
           </div>
         </header>
 

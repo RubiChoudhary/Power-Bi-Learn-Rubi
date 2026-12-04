@@ -1,0 +1,38 @@
+import React, { Suspense } from "react";
+import { requirePageAuth } from "@/server/auth/guards";
+import { ProfileClient } from "@/components/auth/ProfileClient";
+
+async function ProfileServerGate() {
+  const user = await requirePageAuth("/profile");
+
+  return (
+    <ProfileClient
+      initialUser={{
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+        emailVerifiedAt: user.emailVerifiedAt
+          ? user.emailVerifiedAt.toISOString()
+          : null,
+        profile: user.profile,
+        preference: user.preference,
+      }}
+    />
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-4xl mx-auto card-surface p-8 text-center text-sm text-slate-500">
+          Loading profile...
+        </div>
+      }
+    >
+      <ProfileServerGate />
+    </Suspense>
+  );
+}

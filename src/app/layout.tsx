@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "@/styles/tokens.css";
 import "./globals.css";
+import { AuthProvider } from "@/context/AuthContext";
 import { LearningProvider } from "@/context/LearningContext";
 import { AppShell } from "@/components/layout/AppShell";
 
@@ -26,9 +27,11 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full bg-[#F8FAFC] text-slate-900">
-        <LearningProvider>
-          <AppShell>{children}</AppShell>
-        </LearningProvider>
+        <AuthProvider>
+          <LearningProvider>
+            <AppShell>{children}</AppShell>
+          </LearningProvider>
+        </AuthProvider>
       </body>
     </html>
   );
