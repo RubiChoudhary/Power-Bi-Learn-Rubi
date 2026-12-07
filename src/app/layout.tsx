@@ -1,3 +1,4 @@
+import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import "@/styles/tokens.css";
 import "./globals.css";
@@ -59,7 +60,9 @@ export default function RootLayout({
           <AuthProvider>
             <StudyTrackProvider>
               <LearningProvider>
-                <AppShell>{children}</AppShell>
+                <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
+                  <AppShell>{children}</AppShell>
+                </Suspense>
               </LearningProvider>
             </StudyTrackProvider>
           </AuthProvider>
