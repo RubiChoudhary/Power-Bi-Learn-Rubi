@@ -81,24 +81,128 @@ function buildSafeHref(linkUrl?: string | null): string {
   return base;
 }
 
+function renderBrandedEmail(opts: {
+  preheader: string;
+  badgeText: string;
+  badgeBg?: string;
+  badgeColor?: string;
+  heading: string;
+  greetingName: string;
+  bodyHtml: string;
+  calloutHtml?: string;
+  cta?: { label: string; url: string; bg?: string };
+  fallbackUrl?: string;
+  footerNote?: string;
+}): string {
+  const appUrl = getAppUrl();
+  const badgeBg = opts.badgeBg ?? "#ECFDF5";
+  const badgeColor = opts.badgeColor ?? "#047857";
+  const ctaBg = opts.cta?.bg ?? "#10B981";
+  const footerNote =
+    opts.footerNote ??
+    "Manage your notification preferences anytime on your Learn Rubi profile page.";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${escapeHtml(opts.heading)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F1F5F9;font-family:'Plus Jakarta Sans','Segoe UI',Arial,sans-serif;color:#0B1F3A;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(opts.preheader)}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F1F5F9;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#0B1F3A;padding:24px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td>
+                    <span style="display:inline-block;font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;">Learn Rubi</span>
+                    <div style="font-size:12px;font-weight:600;color:#34D399;margin-top:3px;">Never Give Up • Data Analytics &amp; Power BI</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 28px 24px 28px;">
+              <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:${badgeBg};color:${badgeColor};font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">
+                ${escapeHtml(opts.badgeText)}
+              </span>
+              <h1 style="margin:14px 0 12px 0;font-size:22px;line-height:1.3;font-weight:800;color:#0B1F3A;">
+                ${escapeHtml(opts.heading)}
+              </h1>
+              <p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#334155;">
+                Hi ${escapeHtml(opts.greetingName)},
+              </p>
+              <div style="font-size:15px;line-height:1.6;color:#334155;">
+                ${opts.bodyHtml}
+              </div>
+              ${
+                opts.calloutHtml
+                  ? `<div style="margin:18px 0;padding:14px 16px;border-radius:12px;background-color:#F8FAFC;border:1px solid #E2E8F0;font-size:14px;line-height:1.5;color:#0B1F3A;">${opts.calloutHtml}</div>`
+                  : ""
+              }
+              ${
+                opts.cta
+                  ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 0 16px 0;">
+                      <tr>
+                        <td style="border-radius:10px;background-color:${ctaBg};">
+                          <a href="${opts.cta.url}" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">
+                            ${escapeHtml(opts.cta.label)}
+                          </a>
+                        </td>
+                      </tr>
+                    </table>`
+                  : ""
+              }
+              ${
+                opts.fallbackUrl
+                  ? `<p style="margin:12px 0 0 0;font-size:12px;line-height:1.5;color:#64748B;word-break:break-all;">
+                      If the button doesn&rsquo;t work, copy and paste this link into your browser:<br />
+                      <a href="${opts.fallbackUrl}" style="color:#0B1F3A;text-decoration:underline;">${escapeHtml(opts.fallbackUrl)}</a>
+                    </p>`
+                  : ""
+              }
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#F8FAFC;border-top:1px solid #E2E8F0;padding:18px 28px;font-size:12px;line-height:1.5;color:#64748B;">
+              <p style="margin:0 0 8px 0;">${escapeHtml(footerNote)}</p>
+              <p style="margin:0;">
+                <a href="${appUrl}" style="color:#0B1F3A;font-weight:600;text-decoration:none;">Dashboard</a>
+                &nbsp;&bull;&nbsp;
+                <a href="${appUrl}/library" style="color:#0B1F3A;font-weight:600;text-decoration:none;">Learning Library</a>
+                &nbsp;&bull;&nbsp;
+                <a href="${appUrl}/profile" style="color:#0B1F3A;font-weight:600;text-decoration:none;">Profile</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 export function buildWelcomeEmail(name: string): EmailPayload {
   const libraryUrl = `${getAppUrl()}/library`;
   return {
     subject: "Welcome to Learn Rubi — start your Data Analytics journey",
     text: `Hi ${name},\n\nWelcome to Learn Rubi! Your learning account is active and ready.\nExplore structured lessons in Excel, SQL, Python, Power BI, and DAX:\n${libraryUrl}\n\nHappy learning,\nLearn Rubi`,
-    html: `
-      <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#0B1F3A;">
-        <h2>Welcome to Learn Rubi!</h2>
-        <p>Hi ${escapeHtml(name)},</p>
-        <p>Your account is ready. Pick up lessons across Analytics Fundamentals, Excel, SQL, Python, Power BI, and DAX — your progress and achievements sync automatically.</p>
-        <p style="margin:24px 0;">
-          <a href="${libraryUrl}" style="background:#10B981;color:#ffffff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700;">
-            Explore Learning Library
-          </a>
-        </p>
-        <p style="font-size:12px;color:#475569;">Manage your notification preferences anytime on your Learn Rubi profile page.</p>
-      </div>
-    `,
+    html: renderBrandedEmail({
+      preheader: "Your Learn Rubi account is ready. Start your Data Analytics & Power BI journey.",
+      badgeText: "Welcome",
+      heading: "Welcome to Learn Rubi!",
+      greetingName: name,
+      bodyHtml:
+        "<p style='margin:0 0 12px 0;'>Your account is ready. Pick up structured lessons across <strong>Analytics Fundamentals, Excel, SQL, Python, Power BI, and DAX</strong> &mdash; your progress, quizzes, and achievements sync automatically.</p>",
+      cta: { label: "Explore Learning Library", url: libraryUrl, bg: "#10B981" },
+    }),
   };
 }
 
@@ -115,20 +219,15 @@ export function buildAchievementUnlockedEmail(
   return {
     subject: `Achievement unlocked: ${payload.title}`,
     text: `Hi ${name},\n\nCongratulations! You unlocked the "${payload.title}" achievement on Learn Rubi.\n${payload.description} (${payload.criteriaText})\n\nView your achievements:\n${achUrl}`,
-    html: `
-      <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#0B1F3A;">
-        <p style="font-size:12px;font-weight:700;text-transform:uppercase;color:#10B981;margin:0;">Achievement Unlocked</p>
-        <h2 style="margin-top:6px;">${escapeHtml(payload.title)}</h2>
-        <p>Hi ${escapeHtml(name)},</p>
-        <p>${escapeHtml(payload.description)}</p>
-        <p style="font-size:13px;font-weight:600;color:#059669;">Milestone: ${escapeHtml(payload.criteriaText)}</p>
-        <p style="margin:24px 0;">
-          <a href="${achUrl}" style="background:#0B1F3A;color:#ffffff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700;">
-            View Achievements
-          </a>
-        </p>
-      </div>
-    `,
+    html: renderBrandedEmail({
+      preheader: `You unlocked the "${payload.title}" achievement on Learn Rubi!`,
+      badgeText: "Achievement Unlocked",
+      heading: payload.title,
+      greetingName: name,
+      bodyHtml: `<p style="margin:0;">${escapeHtml(payload.description)}</p>`,
+      calloutHtml: `<strong>Milestone:</strong> ${escapeHtml(payload.criteriaText)}`,
+      cta: { label: "View Achievements", url: achUrl, bg: "#0B1F3A" },
+    }),
   };
 }
 
@@ -140,19 +239,17 @@ export function buildStreakMilestoneEmail(
   return {
     subject: `${payload.streakDays}-day learning streak reached on Learn Rubi!`,
     text: `Hi ${name},\n\nGreat consistency! You reached a ${payload.streakDays}-day active learning streak on Learn Rubi.\nKeep going:\n${dashUrl}`,
-    html: `
-      <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#0B1F3A;">
-        <p style="font-size:12px;font-weight:700;text-transform:uppercase;color:#D97706;margin:0;">Streak Milestone</p>
-        <h2 style="margin-top:6px;">${payload.streakDays}-Day Learning Streak!</h2>
-        <p>Hi ${escapeHtml(name)},</p>
-        <p>Consistent daily practice compounds fast. Keep your momentum going with a quick lesson or practice challenge today.</p>
-        <p style="margin:24px 0;">
-          <a href="${dashUrl}" style="background:#10B981;color:#ffffff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700;">
-            Continue Learning
-          </a>
-        </p>
-      </div>
-    `,
+    html: renderBrandedEmail({
+      preheader: `You reached a ${payload.streakDays}-day learning streak on Learn Rubi.`,
+      badgeText: "Streak Milestone",
+      badgeBg: "#FEF3C7",
+      badgeColor: "#B45309",
+      heading: `${payload.streakDays}-Day Learning Streak!`,
+      greetingName: name,
+      bodyHtml:
+        "<p style='margin:0;'>Consistent daily practice compounds fast. Keep your momentum going with a quick lesson or practice challenge today.</p>",
+      cta: { label: "Continue Learning", url: dashUrl, bg: "#10B981" },
+    }),
   };
 }
 
@@ -168,19 +265,16 @@ export function buildLearningMilestoneEmail(
   return {
     subject: `Learn Rubi Milestone: ${payload.milestoneTitle}`,
     text: `Hi ${name},\n\n${payload.milestoneTitle}\n${payload.message}\n\nOpen Learn Rubi:\n${targetUrl}`,
-    html: `
-      <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#0B1F3A;">
-        <p style="font-size:12px;font-weight:700;text-transform:uppercase;color:#2563EB;margin:0;">Learning Milestone</p>
-        <h2 style="margin-top:6px;">${escapeHtml(payload.milestoneTitle)}</h2>
-        <p>Hi ${escapeHtml(name)},</p>
-        <p>${escapeHtml(payload.message)}</p>
-        <p style="margin:24px 0;">
-          <a href="${targetUrl}" style="background:#0B1F3A;color:#ffffff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700;">
-            Open Dashboard
-          </a>
-        </p>
-      </div>
-    `,
+    html: renderBrandedEmail({
+      preheader: payload.milestoneTitle,
+      badgeText: "Learning Milestone",
+      badgeBg: "#EFF6FF",
+      badgeColor: "#1D4ED8",
+      heading: payload.milestoneTitle,
+      greetingName: name,
+      bodyHtml: `<p style="margin:0;">${escapeHtml(payload.message)}</p>`,
+      cta: { label: "Open Dashboard", url: targetUrl, bg: "#0B1F3A" },
+    }),
   };
 }
 
@@ -240,19 +334,18 @@ export const emailService: EmailProvider = {
       to,
       subject: "Verify your Learn Rubi email address",
       text: `Hi ${name},\n\nVerify your Learn Rubi email address by opening this link (valid for 24 hours):\n${verifyUrl}\n\nIf you did not create an account, you can safely ignore this email.`,
-      html: `
-        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#0B1F3A;">
-          <h2>Verify your Learn Rubi account</h2>
-          <p>Hi ${escapeHtml(name)},</p>
-          <p>Please verify your email address to complete your Learn Rubi setup. This link expires in 24 hours.</p>
-          <p style="margin:24px 0;">
-            <a href="${verifyUrl}" style="background:#10B981;color:#ffffff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700;">
-              Verify Email Address
-            </a>
-          </p>
-          <p style="font-size:12px;color:#475569;">If you did not create an account, you can ignore this message.</p>
-        </div>
-      `,
+      html: renderBrandedEmail({
+        preheader: "Verify your email address to complete your Learn Rubi account setup.",
+        badgeText: "Email Verification",
+        heading: "Verify your Learn Rubi account",
+        greetingName: name,
+        bodyHtml:
+          "<p style='margin:0;'>Please verify your email address to complete your Learn Rubi account setup. This verification link expires in <strong>24 hours</strong>.</p>",
+        cta: { label: "Verify Email Address", url: verifyUrl, bg: "#10B981" },
+        fallbackUrl: verifyUrl,
+        footerNote:
+          "If you did not create a Learn Rubi account, you can safely ignore this email.",
+      }),
     });
   },
 
@@ -262,35 +355,42 @@ export const emailService: EmailProvider = {
       to,
       subject: "Reset your Learn Rubi password",
       text: `Hi ${name},\n\nWe received a request to reset your Learn Rubi password. Open this link within 1 hour:\n${resetUrl}\n\nIf you didn't request this, ignore this email.`,
-      html: `
-        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#0B1F3A;">
-          <h2>Password Reset Request</h2>
-          <p>Hi ${escapeHtml(name)},</p>
-          <p>Click the button below to choose a new password. This link expires in 1 hour.</p>
-          <p style="margin:24px 0;">
-            <a href="${resetUrl}" style="background:#0B1F3A;color:#ffffff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700;">
-              Reset Password
-            </a>
-          </p>
-          <p style="font-size:12px;color:#475569;">If you did not request a password reset, you can safely ignore this email.</p>
-        </div>
-      `,
+      html: renderBrandedEmail({
+        preheader: "Reset your Learn Rubi password (link expires in 1 hour).",
+        badgeText: "Security",
+        badgeBg: "#F1F5F9",
+        badgeColor: "#0B1F3A",
+        heading: "Password Reset Request",
+        greetingName: name,
+        bodyHtml:
+          "<p style='margin:0;'>We received a request to reset your Learn Rubi password. Click the button below to choose a new password. This link expires in <strong>1 hour</strong>.</p>",
+        cta: { label: "Reset Password", url: resetUrl, bg: "#0B1F3A" },
+        fallbackUrl: resetUrl,
+        footerNote:
+          "If you did not request a password reset, you can safely ignore this email.",
+      }),
     });
   },
 
   async sendPasswordChangedNotice(to: string, name: string) {
+    const resetPageUrl = `${getAppUrl()}/forgot-password`;
     return sendRawEmail({
       to,
       subject: "Your Learn Rubi password was changed",
       text: `Hi ${name},\n\nThis is a confirmation that your Learn Rubi password was just changed. If this wasn't you, reset your password immediately.`,
-      html: `
-        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#0B1F3A;">
-          <h2>Password Updated</h2>
-          <p>Hi ${escapeHtml(name)},</p>
-          <p>Your Learn Rubi password was updated and older sessions have been signed out.</p>
-          <p style="font-size:12px;color:#475569;">If you did not make this change, reset your password immediately.</p>
-        </div>
-      `,
+      html: renderBrandedEmail({
+        preheader: "Confirmation that your Learn Rubi password was updated.",
+        badgeText: "Security Notice",
+        badgeBg: "#FEE2E2",
+        badgeColor: "#B91C1C",
+        heading: "Your password was updated",
+        greetingName: name,
+        bodyHtml:
+          "<p style='margin:0;'>This is a confirmation that your Learn Rubi password was changed and older sessions have been signed out.</p>",
+        calloutHtml:
+          "If you did not make this change, reset your password immediately to secure your account.",
+        cta: { label: "Secure Account", url: resetPageUrl, bg: "#0B1F3A" },
+      }),
     });
   },
 
