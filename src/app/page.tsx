@@ -4,7 +4,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { useAuth } from "@/context/AuthContext";
+import { useStudyTrack } from "@/context/StudyTrackContext";
 import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
+import { STUDY_TRACKS } from "@/lib/studyTracks";
 import { ALL_LESSONS, getLessonBySlug } from "@/data/lessons";
 import { SUBJECTS } from "@/data/subjects";
 import { ACHIEVEMENTS, DATA_FACTS } from "@/data/factsAndAchievements";
@@ -65,6 +67,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { studyTrack } = useStudyTrack();
   const { progress, isHydrated } = useLearningProgress();
   const [factIdx, setFactIdx] = useState(0);
 
@@ -403,7 +406,7 @@ export default function DashboardPage() {
                     </span>
                   </div>
                   <span className="font-semibold text-slate-600">
-                    {activeDbStats.totalLearningMinutes}m studied
+                    {activeDbStats.todayActivity.minutesSpent}m today
                   </span>
                 </div>
               )}
@@ -430,6 +433,102 @@ export default function DashboardPage() {
           )}
         </div>
       </section>
+
+      {/* Daily Study, Streak & Next Lesson Summary */}
+      {activeDbStats && (
+        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="card-surface p-5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600">
+              Daily Streak
+            </p>
+            <p className="text-2xl font-extrabold text-[#0B1F3A] mt-1">
+              {activeDbStats.streak.currentStreak} day
+              {activeDbStats.streak.currentStreak === 1 ? "" : "s"}
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              {activeDbStats.streak.activeToday
+                ? "Active today — streak secured!"
+                : "Complete a lesson or quiz today to extend your streak."}
+            </p>
+          </div>
+
+          <div className="card-surface p-5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-sky-600">
+              Studied Today
+            </p>
+            <p className="text-2xl font-extrabold text-[#0B1F3A] mt-1">
+              {activeDbStats.todayActivity.minutesSpent}m
+              <span className="text-sm font-semibold text-slate-400 ml-1">
+                / {activeDbStats.dailyGoalMinutes}m goal
+              </span>
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              {activeDbStats.todayActivity.lessonsCompleted} lesson
+              {activeDbStats.todayActivity.lessonsCompleted === 1 ? "" : "s"}{" "}
+              completed today ({activeDbStats.totalLearningMinutes}m total)
+            </p>
+          </div>
+
+          <div className="card-surface p-5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
+              Course Completed
+            </p>
+            <p className="text-2xl font-extrabold text-[#0B1F3A] mt-1">
+              {overallPct}%
+              <span className="text-sm font-semibold text-slate-400 ml-1.5">
+                ({completedCount}/{totalTopics})
+              </span>
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              {studyTrack
+                ? `Focused on ${STUDY_TRACKS[studyTrack].label}`
+                : `${remainingCount} topics remaining`}
+            </p>
+          </div>
+
+          <div className="card-surface p-5 flex flex-col justify-between bg-emerald-50/40 border-emerald-200/80">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                What You&rsquo;ll Learn Next
+              </p>
+              {(() => {
+                const trackSlugs = studyTrack
+                  ? new Set(STUDY_TRACKS[studyTrack].subjectSlugs)
+                  : null;
+                const nextLesson =
+                  (trackSlugs
+                    ? activeDbStats.recommendedLessons.find((l) =>
+                        trackSlugs.has(l.subjectSlug)
+                      )
+                    : undefined) ?? activeDbStats.recommendedLessons[0];
+                if (!nextLesson) {
+                  return (
+                    <p className="text-sm font-bold text-[#0B1F3A] mt-1">
+                      All lessons completed! Explore Practice &amp; Projects.
+                    </p>
+                  );
+                }
+                return (
+                  <>
+                    <p className="text-sm font-bold text-[#0B1F3A] mt-1 line-clamp-1">
+                      {nextLesson.title}
+                    </p>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      {nextLesson.subjectTitle} • {nextLesson.estimatedMinutes} min
+                    </p>
+                    <Link
+                      href={`/library/${nextLesson.subjectSlug}/${nextLesson.slug}`}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline mt-2"
+                    >
+                      Start Next Lesson →
+                    </Link>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Visual Learning Roadmap */}
       <section className="card-surface p-6">

@@ -216,17 +216,19 @@ export function buildAchievementUnlockedEmail(
   }
 ): EmailPayload {
   const achUrl = `${getAppUrl()}/achievements?highlight=${encodeURIComponent(payload.achievementSlug)}`;
+  const libraryUrl = `${getAppUrl()}/library`;
   return {
     subject: `Achievement unlocked: ${payload.title}`,
-    text: `Hi ${name},\n\nCongratulations! You unlocked the "${payload.title}" achievement on Learn Rubi.\n${payload.description} (${payload.criteriaText})\n\nView your achievements:\n${achUrl}`,
+    text: `Hi ${name},\n\nCongratulations! You unlocked the "${payload.title}" achievement on Learn Rubi.\n${payload.description} (${payload.criteriaText})\n\nKeep your momentum going and jump into your next lesson:\n${libraryUrl}\n\nView your achievements:\n${achUrl}`,
     html: renderBrandedEmail({
-      preheader: `You unlocked the "${payload.title}" achievement on Learn Rubi!`,
+      preheader: `Congratulations! You unlocked "${payload.title}" on Learn Rubi — keep studying!`,
       badgeText: "Achievement Unlocked",
       heading: payload.title,
       greetingName: name,
-      bodyHtml: `<p style="margin:0;">${escapeHtml(payload.description)}</p>`,
+      bodyHtml: `<p style="margin:0 0 12px 0;">${escapeHtml(payload.description)}</p><p style="margin:0;">Keep your momentum going &mdash; jump into your next lesson in the <a href="${libraryUrl}" style="color:#059669;font-weight:700;text-decoration:underline;">Learning Library</a> to unlock your next milestone!</p>`,
       calloutHtml: `<strong>Milestone:</strong> ${escapeHtml(payload.criteriaText)}`,
-      cta: { label: "View Achievements", url: achUrl, bg: "#0B1F3A" },
+      cta: { label: "Continue Studying", url: libraryUrl, bg: "#10B981" },
+      fallbackUrl: achUrl,
     }),
   };
 }

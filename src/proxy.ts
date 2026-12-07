@@ -2,34 +2,68 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 const SESSION_COOKIE_NAME = "learn_rubi_session";
-const PROTECTED_PREFIXES = ["/profile", "/admin", "/editor"];
+const PUBLIC_PAGE_PATHS = new Set([
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+]);
+const PUBLIC_API_PREFIXES = ["/api/auth/", "/api/health"];
+
+function isPublicPath(pathname: string): boolean {
+  if (
+    pathname.startsWith("/_next/") ||
+    pathname === "/favicon.ico" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map)$/i.test(pathname)
+  ) {
+    return true;
+  }
+
+  if (PUBLIC_PAGE_PATHS.has(pathname)) {
+    return true;
+  }
+
+  return PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
 
 /**
- * Optimistic Next.js 16 Proxy guard: redirects clearly unauthenticated requests
- * (no session cookie) away from protected pages before rendering.
- * Real cryptographic/DB session & role verification still executes server-side
- * inside every protected Server Component and API Route Handler.
+ * Optimistic Next.js 16 Proxy guard: requires a session cookie for all
+ * learning pages and data APIs, redirecting unauthenticated page requests
+ * to /login and returning 401 JSON for unauthenticated API requests.
  */
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const requiresAuth = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
+  const { pathname, search } = request.nextUrl;
 
-  if (!requiresAuth) {
+  if (isPublicPath(pathname)) {
     return NextResponse.next();
   }
 
   const hasCookie = Boolean(request.cookies.get(SESSION_COOKIE_NAME)?.value);
-  if (!hasCookie) {
-    const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+  if (hasCookie) {
+    return NextResponse.next();
   }
 
-  return NextResponse.next();
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Please sign in to access this data.",
+        },
+      },
+      { status: 401 }
+    );
+  }
+
+  const loginUrl = new URL("/login", request.url);
+  loginUrl.searchParams.set("next", `${pathname}${search}`);
+  return NextResponse.redirect(loginUrl);
 }
 
 export const config = {
-  matcher: ["/profile/:path*", "/admin/:path*", "/editor/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

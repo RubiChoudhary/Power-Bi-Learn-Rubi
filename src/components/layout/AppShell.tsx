@@ -14,10 +14,24 @@ import {
 } from "@/components/common/Icons";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { useAuth } from "@/context/AuthContext";
+import { useStudyTrack } from "@/context/StudyTrackContext";
 import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
+import {
+  STUDY_TRACKS,
+  partitionSubjectsByTrack,
+  type StudyTrackId,
+} from "@/lib/studyTracks";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 import type { LessonSummaryDto, SubjectSummaryDto } from "@/types/curriculum";
+
+const PUBLIC_AUTH_ROUTES = new Set([
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+]);
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: IconHome },
@@ -28,8 +42,52 @@ const NAV_ITEMS = [
   { href: "/achievements", label: "Achievements", icon: IconAward },
 ];
 
-function DesktopNavLinks({ subjects }: { subjects: SubjectSummaryDto[] }) {
+function DesktopNavLinks({
+  subjects,
+  studyTrack,
+}: {
+  subjects: SubjectSummaryDto[];
+  studyTrack: StudyTrackId | null;
+}) {
   const pathname = usePathname();
+  const { primaryLabel, secondaryLabel, primary, secondary } = useMemo(
+    () => partitionSubjectsByTrack(subjects, studyTrack),
+    [subjects, studyTrack]
+  );
+
+  const renderSubjectGroup = (title: string, items: SubjectSummaryDto[]) => {
+    if (items.length === 0) return null;
+    return (
+      <div className="pt-5 px-2">
+        <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">
+          {title}
+        </p>
+        <div className="space-y-0.5">
+          {items.map((sub) => {
+            const active = pathname.startsWith(`/library/${sub.slug}`);
+            return (
+              <Link
+                key={sub.id}
+                href={`/library/${sub.slug}`}
+                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                  active
+                    ? "bg-white/15 text-white font-semibold"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                }`}
+              >
+                <span className="truncate">{sub.shortTitle}</span>
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: sub.accentColor }}
+                />
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
       {NAV_ITEMS.map((item) => {
@@ -54,33 +112,8 @@ function DesktopNavLinks({ subjects }: { subjects: SubjectSummaryDto[] }) {
         );
       })}
 
-      <div className="pt-6 px-2">
-        <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-2">
-          Subjects (Self-Paced)
-        </p>
-        <div className="space-y-0.5">
-          {subjects.map((sub) => {
-            const active = pathname.startsWith(`/library/${sub.slug}`);
-            return (
-              <Link
-                key={sub.id}
-                href={`/library/${sub.slug}`}
-                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
-                  active
-                    ? "bg-white/15 text-white font-semibold"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                <span className="truncate">{sub.shortTitle}</span>
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: sub.accentColor }}
-                />
-              </Link>
-            );
-          })}
-        </div>
-      </div>
+      {renderSubjectGroup(primaryLabel, primary)}
+      {renderSubjectGroup(secondaryLabel, secondary)}
     </nav>
   );
 }
@@ -115,6 +148,8 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isAuthRoute = PUBLIC_AUTH_ROUTES.has(pathname);
   const {
     progress,
     streak,
@@ -134,6 +169,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     dismissSessionExpiredNotice,
     logout,
   } = useAuth();
+  const { studyTrack, needsSelection, isSavingTrack, selectStudyTrack } =
+    useStudyTrack();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
@@ -144,6 +181,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!authLoading && !user && !isAuthRoute) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [authLoading, user, isAuthRoute, pathname, router]);
+
+  useEffect(() => {
+    if (!user) {
+      setSubjects([]);
+      return;
+    }
+
     const controller = new AbortController();
     apiClient
       .get<SubjectSummaryDto[]>("/api/subjects?limit=50&sort=order&order=asc", {
@@ -159,11 +207,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     const q = searchQuery.trim();
-    if (!q) return;
+    if (!user || !q) return;
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -189,7 +237,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [searchQuery]);
+  }, [searchQuery, user]);
 
   const initials = user?.name
     ? user.name
@@ -222,7 +270,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <Suspense fallback={<div className="flex-1" />}>
-          <DesktopNavLinks subjects={subjects} />
+          <DesktopNavLinks subjects={subjects} studyTrack={studyTrack} />
         </Suspense>
 
         <div className="p-4 m-3 rounded-xl bg-white/5 border border-white/10">
@@ -600,9 +648,78 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ))}
             </div>
           )}
-          {children}
+          {!user && !isAuthRoute ? (
+            <div className="max-w-md mx-auto mt-16 card-surface p-8 text-center space-y-3">
+              <p className="text-sm font-semibold text-[#0B1F3A]">
+                {authLoading ? "Checking your session..." : "Sign in required"}
+              </p>
+              {!authLoading && (
+                <Link
+                  href={`/login?next=${encodeURIComponent(pathname)}`}
+                  className="inline-flex px-4 py-2 rounded-xl text-xs font-bold bg-[#0B1F3A] text-white"
+                >
+                  Go to Sign In
+                </Link>
+              )}
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
+
+      {needsSelection && !isAuthRoute && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0B1F3A]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="study-track-modal-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 sm:p-8 space-y-5">
+            <div>
+              <span className="inline-block px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold uppercase tracking-wider">
+                One-Time Setup
+              </span>
+              <h2
+                id="study-track-modal-title"
+                className="text-xl font-extrabold text-[#0B1F3A] mt-2"
+              >
+                What would you like to study?
+              </h2>
+              <p className="text-sm text-slate-600 mt-1">
+                Choose your primary focus so we can organize Data Analyst and
+                Power BI into separate sections for you. We&rsquo;ll remember
+                this choice for your account.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {(["data-analyst", "power-bi"] as const).map((trackId) => {
+                const track = STUDY_TRACKS[trackId];
+                return (
+                  <button
+                    key={track.id}
+                    type="button"
+                    disabled={isSavingTrack}
+                    onClick={() => void selectStudyTrack(track.id)}
+                    className="text-left p-5 rounded-2xl border-2 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 transition-all space-y-2 disabled:opacity-60"
+                  >
+                    <p className="text-base font-extrabold text-[#0B1F3A]">
+                      {track.label}
+                    </p>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {track.description}
+                    </p>
+                    <span className="inline-block text-xs font-bold text-emerald-700 pt-1">
+                      {isSavingTrack ? "Saving..." : `Choose ${track.label} →`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

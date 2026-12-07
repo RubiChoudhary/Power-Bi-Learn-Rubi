@@ -3,6 +3,7 @@ import "@/styles/tokens.css";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { LearningProvider } from "@/context/LearningContext";
+import { StudyTrackProvider } from "@/context/StudyTrackContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { AppShell } from "@/components/layout/AppShell";
 
@@ -56,9 +57,11 @@ export default function RootLayout({
       <body className="min-h-full bg-[#F8FAFC] text-slate-900">
         <ToastProvider>
           <AuthProvider>
-            <LearningProvider>
-              <AppShell>{children}</AppShell>
-            </LearningProvider>
+            <StudyTrackProvider>
+              <LearningProvider>
+                <AppShell>{children}</AppShell>
+              </LearningProvider>
+            </StudyTrackProvider>
           </AuthProvider>
         </ToastProvider>
       </body>

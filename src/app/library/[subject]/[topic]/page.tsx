@@ -204,7 +204,7 @@ function LessonPageContent() {
   const related = lesson.relatedSlugs || [];
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 animate-fade-in pb-12">
+    <div className="max-w-8xl mx-auto space-y-6 animate-fade-in pb-12">
       {/* Subtle Reading Progress Bar */}
       <div className="sticky top-16 z-10 -mx-1 px-1 py-1 bg-[#F8FAFC]/90 backdrop-blur-xs">
         <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 mb-1">

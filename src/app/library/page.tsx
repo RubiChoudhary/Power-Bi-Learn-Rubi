@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
+import { useStudyTrack } from "@/context/StudyTrackContext";
+import { partitionSubjectsByTrack } from "@/lib/studyTracks";
 import { makeLessonKey } from "@/utils/formatters";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import {
@@ -16,6 +18,7 @@ import type { LessonSummaryDto, SubjectSummaryDto } from "@/types/curriculum";
 
 export default function LibraryPage() {
   const { progress } = useLearningProgress();
+  const { studyTrack } = useStudyTrack();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
@@ -282,60 +285,94 @@ export default function LibraryPage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {subjects.map((sub, idx) => {
-                const doneCount = progress.completedLessons.filter((k) =>
-                  k.startsWith(`${sub.slug}/`)
-                ).length;
-                const pct = sub.lessonCount
-                  ? Math.round((doneCount / sub.lessonCount) * 100)
-                  : 0;
-                return (
-                  <Link
-                    key={sub.id}
-                    href={`/library/${sub.slug}`}
-                    className="card-surface card-surface-hover p-5 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: sub.bgTint, color: sub.accentColor }}
-                          >
-                            <SubjectIcon name={sub.iconName} className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                              Subject {idx + 1}
+            (() => {
+              const { primaryLabel, secondaryLabel, primary, secondary } =
+                partitionSubjectsByTrack(subjects, studyTrack);
+
+              const renderSubjectGrid = (items: SubjectSummaryDto[]) => (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {items.map((sub, idx) => {
+                    const doneCount = progress.completedLessons.filter((k) =>
+                      k.startsWith(`${sub.slug}/`)
+                    ).length;
+                    const pct = sub.lessonCount
+                      ? Math.round((doneCount / sub.lessonCount) * 100)
+                      : 0;
+                    return (
+                      <Link
+                        key={sub.id}
+                        href={`/library/${sub.slug}`}
+                        className="card-surface card-surface-hover p-5 flex flex-col justify-between"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <div
+                                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                                style={{ backgroundColor: sub.bgTint, color: sub.accentColor }}
+                              >
+                                <SubjectIcon name={sub.iconName} className="w-5 h-5" />
+                              </div>
+                              <div>
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                  Subject {idx + 1}
+                                </span>
+                                <h2 className="text-base font-bold text-[#0B1F3A]">{sub.title}</h2>
+                              </div>
+                            </div>
+                            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                              {sub.lessonCount} topics
                             </span>
-                            <h2 className="text-base font-bold text-[#0B1F3A]">{sub.title}</h2>
                           </div>
+                          <p className="text-xs text-slate-600 mt-3 leading-relaxed">
+                            {sub.description}
+                          </p>
                         </div>
-                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                          {sub.lessonCount} topics
+
+                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
+                          <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{ width: `${pct}%`, backgroundColor: sub.accentColor }}
+                            />
+                          </div>
+                          <span className="text-xs font-bold text-[#0B1F3A] whitespace-nowrap">
+                            {doneCount}/{sub.lessonCount} done
+                          </span>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              );
+
+              return (
+                <div className="space-y-8">
+                  {primary.length > 0 && (
+                    <section className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h2 className="text-base font-extrabold text-[#0B1F3A]">
+                          {primaryLabel}
+                        </h2>
+                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                          Your Focus
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 mt-3 leading-relaxed">
-                        {sub.description}
-                      </p>
-                    </div>
+                      {renderSubjectGrid(primary)}
+                    </section>
+                  )}
 
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
-                      <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${pct}%`, backgroundColor: sub.accentColor }}
-                        />
-                      </div>
-                      <span className="text-xs font-bold text-[#0B1F3A] whitespace-nowrap">
-                        {doneCount}/{sub.lessonCount} done
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
+                  {secondary.length > 0 && (
+                    <section className="space-y-3">
+                      <h2 className="text-base font-extrabold text-[#0B1F3A]">
+                        {secondaryLabel}
+                      </h2>
+                      {renderSubjectGrid(secondary)}
+                    </section>
+                  )}
+                </div>
+              );
+            })()
           )}
         </>
       )}

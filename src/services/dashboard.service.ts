@@ -18,18 +18,25 @@ export function createDashboardService(deps: {
       const profile = await repo.getProfile(userId);
       const timezone = profile?.profile.timezone ?? "UTC";
 
-      const [curriculum, progressRows, bookmarks, activityResult, activeDates] =
-        await Promise.all([
-          repo.listPublishedCurriculumForStats(),
-          repo.listLessonProgress(userId),
-          repo.listBookmarks(userId),
-          repo.listActivityEvents(
-            userId,
-            { page: 1, limit: 8, sort: "desc" },
-            timezone
-          ),
-          repo.getQualifyingActivityDates(userId, timezone),
-        ]);
+      const [
+        curriculum,
+        progressRows,
+        bookmarks,
+        activityResult,
+        activeDates,
+        dailyActivities,
+      ] = await Promise.all([
+        repo.listPublishedCurriculumForStats(),
+        repo.listLessonProgress(userId),
+        repo.listBookmarks(userId),
+        repo.listActivityEvents(
+          userId,
+          { page: 1, limit: 8, sort: "desc" },
+          timezone
+        ),
+        repo.getQualifyingActivityDates(userId, timezone),
+        repo.listDailyActivities(userId, 7),
+      ]);
 
       const publishedLessonMap = new Map(
         curriculum.lessons.map((l) => [l.id, l])
@@ -179,6 +186,18 @@ export function createDashboardService(deps: {
         .slice(0, 6);
 
       const streak = calculateStreaksFromDates(activeDates, now, timezone);
+      const dailyGoalMinutes = profile?.preference.dailyGoalMinutes ?? 20;
+      const todayActivity = dailyActivities.find(
+        (d) => d.activityDate === streak.todayDate
+      ) ?? {
+        activityDate: streak.todayDate,
+        lessonsVisited: 0,
+        lessonsCompleted: 0,
+        quizzesSubmitted: 0,
+        practiceSubmitted: 0,
+        interviewsPracticed: 0,
+        minutesSpent: 0,
+      };
 
       return {
         totalSubjects: curriculum.subjects.length,
@@ -190,6 +209,8 @@ export function createDashboardService(deps: {
         totalLearningSeconds,
         totalLearningMinutes: Math.floor(totalLearningSeconds / 60),
         bookmarkCount: bookmarks.length,
+        dailyGoalMinutes,
+        todayActivity,
         streak,
         subjectProgress,
         levelProgress,

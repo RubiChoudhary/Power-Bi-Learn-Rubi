@@ -4,7 +4,9 @@ import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { useStudyTrack } from "@/context/StudyTrackContext";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
+import { RoleCertificateCard } from "@/components/achievements/RoleCertificateCard";
 import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import { ALL_LESSONS, getLessonBySlug } from "@/data/lessons";
 import { ACHIEVEMENTS } from "@/data/factsAndAchievements";
@@ -17,6 +19,7 @@ function AchievementsContent() {
   const searchParams = useSearchParams();
   const highlightedSlug = searchParams.get("highlight");
   const { user } = useAuth();
+  const { studyTrack } = useStudyTrack();
   const { progress, resetProgress } = useLearningProgress();
 
   const [serverState, setServerState] = useState<{
@@ -213,6 +216,14 @@ function AchievementsContent() {
           </p>
         </div>
       </div>
+
+      {user && serverStats && (
+        <RoleCertificateCard
+          learnerName={user.name}
+          studyTrack={studyTrack}
+          subjectProgress={serverStats.subjectProgress}
+        />
+      )}
 
       {/* Achievements Grid */}
       <section className="card-surface p-6 space-y-4">

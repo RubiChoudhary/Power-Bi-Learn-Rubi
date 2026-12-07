@@ -132,6 +132,8 @@ export interface DashboardStatsDto {
   totalLearningSeconds: number;
   totalLearningMinutes: number;
   bookmarkCount: number;
+  dailyGoalMinutes: number;
+  todayActivity: DailyActivitySummaryDto;
   streak: StreakDto;
   subjectProgress: SubjectProgressStatDto[];
   levelProgress: {

@@ -16,6 +16,7 @@ import {
   progressService,
 } from "@/services/progressService";
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/context/ToastContext";
 import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import type {
   LearnerProgressOverviewDto,
@@ -108,6 +109,7 @@ function buildServerStateMaps(overview: LearnerProgressOverviewDto) {
 
 export function LearningProvider({ children }: { children: React.ReactNode }) {
   const { user, isLoading: authLoading } = useAuth();
+  const toast = useToast();
 
   const [progress, setProgress] = useState<LearnerProgress>(DEFAULT_PROGRESS);
   const [ownerKey, setOwnerKey] = useState<string>("__init__");
@@ -215,9 +217,15 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       });
       if (fresh.length > 0) {
         setAchievementToasts((prev) => [...prev, ...fresh]);
+        for (const ach of fresh) {
+          toast.success(
+            `${ach.criteriaText} (+${ach.points} pts) — Keep up the great work!`,
+            `Achievement Unlocked: ${ach.title}`
+          );
+        }
       }
     },
-    []
+    [toast]
   );
 
   const dismissAchievementToast = useCallback((achievementId: string) => {
@@ -626,6 +634,12 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             inProgressLessons,
           };
         });
+        if (!progressRef.current.completedLessons.includes(lessonKey)) {
+          toast.success(
+            "Lesson completed! Your progress is saved in this browser.",
+            "Well Done!"
+          );
+        }
         return;
       }
 
@@ -669,6 +683,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           pushUnlockedAchievements(data?.newlyUnlockedAchievements);
           if (nextCompleted) {
             bumpEngagementRefresh();
+            toast.success(
+              "Lesson completed and saved to your account. Ready for the next one!",
+              "Well Done!"
+            );
           }
           setSyncNotice(
             nextCompleted
@@ -697,6 +715,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       updateGuestLocal,
       pushUnlockedAchievements,
       bumpEngagementRefresh,
+      toast,
     ]
   );
 
@@ -863,6 +882,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           pushUnlockedAchievements(data?.newlyUnlockedAchievements);
           if (nextCompleted) {
             bumpEngagementRefresh();
+            toast.success(
+              "Lesson completed and saved to your account. Ready for the next one!",
+              "Well Done!"
+            );
           }
           setSyncNotice(
             nextCompleted
@@ -885,6 +908,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       updateGuestLocal,
       pushUnlockedAchievements,
       bumpEngagementRefresh,
+      toast,
     ]
   );
 

@@ -317,7 +317,7 @@ function ProjectDetailContent() {
   const completionPct = project.userProgress?.completionPct ?? (isDone ? 100 : 0);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 animate-fade-in pb-12">
+    <div className="max-w-8xl mx-auto space-y-6 animate-fade-in pb-12">
       <nav className="flex items-center gap-2 text-xs text-slate-500">
         <Link href="/" className="hover:text-[#0B1F3A]">
           Dashboard
