@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/context/ToastContext";
+import { ApiClientError, apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import { makeLessonKey } from "@/utils/formatters";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { VisualDiagram } from "@/components/sections/VisualDiagram";
@@ -26,6 +28,7 @@ function LessonPageContent() {
   const slug = params.topic;
 
   const { user } = useAuth();
+  const toast = useToast();
   const {
     progress,
     isHydrated,
@@ -57,31 +60,27 @@ function LessonPageContent() {
 
     async function loadLesson() {
       try {
-        const res = await fetch(
+        const data = await apiClient.get<LessonDetailDto>(
           `/api/lessons/${encodeURIComponent(slug)}?subject=${encodeURIComponent(subjectSlug)}`
         );
-        const json = await res.json();
         if (cancelled) return;
 
-        if (res.status === 404) {
+        setLesson(data);
+        setNotFound(false);
+        setError(null);
+      } catch (err) {
+        if (cancelled) return;
+
+        if (err instanceof ApiClientError && err.status === 404) {
           setNotFound(true);
           setLesson(null);
           setError(null);
           return;
         }
 
-        if (!res.ok || !json.success) {
-          setError(json?.error?.message || "Failed to load lesson.");
-          return;
-        }
-
-        setLesson(json.data as LessonDetailDto);
-        setNotFound(false);
-        setError(null);
-      } catch {
-        if (!cancelled) {
-          setError("Network error while loading lesson.");
-        }
+        const message = getApiErrorMessage(err, "Failed to load lesson.");
+        setError(message);
+        toast.error(message, "Unable to load lesson");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -91,7 +90,7 @@ function LessonPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [subjectSlug, slug, reloadTick]);
+  }, [subjectSlug, slug, reloadTick, toast]);
 
   useEffect(() => {
     if (isHydrated && lesson) {
@@ -158,8 +157,9 @@ function LessonPageContent() {
   if (error) {
     return (
       <div className="max-w-4xl mx-auto card-surface p-8 text-center space-y-3 border border-rose-200 bg-rose-50/40">
-        <h1 className="text-lg font-bold text-rose-800">{error}</h1>
-        <div className="flex justify-center gap-3">
+        <h1 className="text-lg font-bold text-rose-800">Unable to load lesson</h1>
+        <p className="text-sm text-rose-700 max-w-xl mx-auto">{error}</p>
+        <div className="flex justify-center gap-3 pt-1">
           <button
             type="button"
             onClick={() => {

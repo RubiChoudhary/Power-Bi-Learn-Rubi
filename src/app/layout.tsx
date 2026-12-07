@@ -3,6 +3,7 @@ import "@/styles/tokens.css";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { LearningProvider } from "@/context/LearningContext";
+import { ToastProvider } from "@/context/ToastContext";
 import { AppShell } from "@/components/layout/AppShell";
 
 function getMetadataOrigin(): URL {
@@ -53,11 +54,13 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full bg-[#F8FAFC] text-slate-900">
-        <AuthProvider>
-          <LearningProvider>
-            <AppShell>{children}</AppShell>
-          </LearningProvider>
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <LearningProvider>
+              <AppShell>{children}</AppShell>
+            </LearningProvider>
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );

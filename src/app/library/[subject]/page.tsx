@@ -4,6 +4,8 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useLearningProgress } from "@/hooks/useLearningProgress";
+import { useToast } from "@/context/ToastContext";
+import { ApiClientError, apiClient, getApiErrorMessage } from "@/lib/apiClient";
 import { makeLessonKey } from "@/utils/formatters";
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { IconCheck, SubjectIcon } from "@/components/common/Icons";
@@ -14,6 +16,7 @@ function SubjectPageContent() {
   const params = useParams<{ subject: string }>();
   const subjectSlug = params.subject;
   const { progress } = useLearningProgress();
+  const toast = useToast();
   const [levelFilter, setLevelFilter] = useState<"All" | DifficultyLevel>("All");
 
   const [subject, setSubject] = useState<SubjectSummaryDto | null>(null);
@@ -31,13 +34,22 @@ function SubjectPageContent() {
         const query = new URLSearchParams({ limit: "150", sort: "order", order: "asc" });
         if (levelFilter !== "All") query.set("level", levelFilter);
 
-        const res = await fetch(
+        const data = await apiClient.get<{
+          subject: SubjectSummaryDto;
+          lessons: LessonSummaryDto[];
+        }>(
           `/api/subjects/${encodeURIComponent(subjectSlug)}/lessons?${query.toString()}`
         );
-        const json = await res.json();
         if (cancelled) return;
 
-        if (res.status === 404) {
+        setSubject(data.subject);
+        setLessons(data.lessons);
+        setNotFound(false);
+        setError(null);
+      } catch (err) {
+        if (cancelled) return;
+
+        if (err instanceof ApiClientError && err.status === 404) {
           setNotFound(true);
           setSubject(null);
           setLessons([]);
@@ -45,19 +57,9 @@ function SubjectPageContent() {
           return;
         }
 
-        if (!res.ok || !json.success) {
-          setError(json?.error?.message || "Failed to load subject.");
-          return;
-        }
-
-        setSubject(json.data.subject as SubjectSummaryDto);
-        setLessons(json.data.lessons as LessonSummaryDto[]);
-        setNotFound(false);
-        setError(null);
-      } catch {
-        if (!cancelled) {
-          setError("Network error while loading subject topics.");
-        }
+        const message = getApiErrorMessage(err, "Failed to load subject.");
+        setError(message);
+        toast.error(message, "Unable to load subject");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -67,7 +69,7 @@ function SubjectPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [subjectSlug, levelFilter, reloadTick]);
+  }, [subjectSlug, levelFilter, reloadTick, toast]);
 
   if (loading) {
     return (
@@ -85,8 +87,9 @@ function SubjectPageContent() {
   if (error) {
     return (
       <div className="card-surface p-8 text-center space-y-3 border border-rose-200 bg-rose-50/40">
-        <h1 className="text-lg font-bold text-rose-800">{error}</h1>
-        <div className="flex justify-center gap-3">
+        <h1 className="text-lg font-bold text-rose-800">Unable to load subject</h1>
+        <p className="text-sm text-rose-700 max-w-xl mx-auto">{error}</p>
+        <div className="flex justify-center gap-3 pt-1">
           <button
             type="button"
             onClick={() => {
