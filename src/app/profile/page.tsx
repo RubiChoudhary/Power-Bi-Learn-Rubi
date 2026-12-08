@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 async function ProfileServerGate() {
   const user = await requirePageAuth("/profile");
-
+    //new changes
   return (
     <ProfileClient
       initialUser={{
