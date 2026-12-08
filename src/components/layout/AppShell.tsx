@@ -27,6 +27,7 @@ import type { LessonSummaryDto, SubjectSummaryDto } from "@/types/curriculum";
 
 const PUBLIC_AUTH_ROUTES = new Set([
   "/login",
+  "/register",
   "/signup",
   "/forgot-password",
   "/reset-password",

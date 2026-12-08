@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 const SESSION_COOKIE_NAME = "learn_rubi_session";
 const PUBLIC_PAGE_PATHS = new Set([
   "/login",
+  "/register",
   "/signup",
   "/forgot-password",
   "/reset-password",
