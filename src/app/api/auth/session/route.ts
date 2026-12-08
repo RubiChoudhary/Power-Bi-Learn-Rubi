@@ -11,7 +11,7 @@ export async function GET() {
         { status: 200 }
       );
     }
-
+//buil error logs fixed
     return NextResponse.json(
       {
         authenticated: true,
