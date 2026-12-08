@@ -5,8 +5,22 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
+function getRuntimeDatabaseUrl(databaseUrl: string): string {
+  if (process.env.NODE_ENV !== "production") {
+    return databaseUrl;
+  }
+
+  const url = new URL(databaseUrl);
+  if (!url.searchParams.has("connection_limit")) {
+    url.searchParams.set("connection_limit", "1");
+  }
+
+  return url.toString();
+}
+
 function getOrCreatePrismaClient(): PrismaClient {
-  if (!process.env.DATABASE_URL) {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
     throw new Error(
       "DATABASE_URL is not set. Configure your PostgreSQL connection string in .env before accessing the database."
     );
@@ -14,6 +28,9 @@ function getOrCreatePrismaClient(): PrismaClient {
 
   if (!globalForPrisma.prisma) {
     globalForPrisma.prisma = new PrismaClient({
+      datasources: {
+        db: { url: getRuntimeDatabaseUrl(databaseUrl) },
+      },
       log:
         process.env.NODE_ENV === "development"
           ? ["warn", "error"]

@@ -37,5 +37,6 @@
 ## 4. Connection Pooling & Performance Notes
 
 - On Vercel serverless functions, use the database provider's **pooled connection URL** (`pgbouncer=true` / Neon `-pooler` endpoint) for runtime `DATABASE_URL` to prevent exhausting Postgres `max_connections` during traffic spikes.
+- In production, `src/lib/prisma.ts` defaults Prisma's per-instance `connection_limit` to `1` when the URL does not specify one. This reduces connections per serverless instance; a provider-managed pooler is still recommended for concurrent traffic.
 - Run `prisma migrate deploy` using the **direct (non-pooled)** connection string if required by PgBouncer transaction pooling.
 - `src/lib/prisma.ts` reuses a single global `PrismaClient` instance cleanly across warm serverless/dev invocations and limits runtime query logs to `["error"]` in production.
