@@ -1,32 +1,41 @@
 import type { MetadataRoute } from "next";
+import { cacheLife } from "next/cache";
+import { connection } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { buildSitemapEntries } from "@/lib/seoSitemap";
+import { getSiteOrigin } from "@/lib/siteUrl";
 
-function getSiteOrigin(): string {
-  if (process.env.APP_URL) {
-    return process.env.APP_URL.replace(/\/+$/, "");
-  }
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  }
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
-  }
-  return "http://localhost:3000";
+async function getPublishedContent() {
+  "use cache";
+  cacheLife("minutes");
+
+  const [subjects, lessons, projects] = await Promise.all([
+    prisma.subject.findMany({
+      where: { status: "PUBLISHED" },
+      select: { slug: true, updatedAt: true },
+    }),
+    prisma.lesson.findMany({
+      where: {
+        status: "PUBLISHED",
+        deletedAt: null,
+        subject: { is: { status: "PUBLISHED" } },
+      },
+      select: {
+        slug: true,
+        updatedAt: true,
+        subject: { select: { slug: true } },
+      },
+    }),
+    prisma.project.findMany({
+      where: { status: "PUBLISHED" },
+      select: { slug: true, updatedAt: true },
+    }),
+  ]);
+
+  return { subjects, lessons, projects };
 }
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const origin = getSiteOrigin();
-  const routes = [
-    "",
-    "/library",
-    "/practice",
-    "/interviews",
-    "/projects",
-    "/achievements",
-  ];
-
-  return routes.map((route, idx) => ({
-    url: `${origin}${route}`,
-    changeFrequency: idx === 0 ? "weekly" : "monthly",
-    priority: idx === 0 ? 1.0 : 0.8,
-  }));
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await connection();
+  return buildSitemapEntries(getSiteOrigin(), await getPublishedContent());
 }

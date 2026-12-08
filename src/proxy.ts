@@ -1,21 +1,19 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import {
+  isPublicContentApiPath,
+  isPublicPagePath,
+} from "@/lib/publicRoutes";
 
 const SESSION_COOKIE_NAME = "learn_rubi_session";
-const PUBLIC_PAGE_PATHS = new Set([
-  "/login",
-  "/register",
-  "/signup",
-  "/forgot-password",
-  "/reset-password",
-  "/verify-email",
-]);
+const GOOGLE_VERIFICATION_PATH = "/google393b5772ade2ca94.html";
 const PUBLIC_API_PREFIXES = ["/api/auth/", "/api/health"];
 
-function isPublicPath(pathname: string): boolean {
+function isPublicPath(pathname: string, method: string): boolean {
   if (
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico" ||
+    pathname === GOOGLE_VERIFICATION_PATH ||
     pathname === "/robots.txt" ||
     pathname === "/sitemap.xml" ||
     /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map)$/i.test(pathname)
@@ -23,22 +21,21 @@ function isPublicPath(pathname: string): boolean {
     return true;
   }
 
-  if (PUBLIC_PAGE_PATHS.has(pathname)) {
-    return true;
-  }
-
-  return PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  return (
+    isPublicPagePath(pathname) ||
+    PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
+    isPublicContentApiPath(pathname, method)
+  );
 }
 
 /**
- * Optimistic Next.js 16 Proxy guard: requires a session cookie for all
- * learning pages and data APIs, redirecting unauthenticated page requests
- * to /login and returning 401 JSON for unauthenticated API requests.
+ * Optimistic Next.js 16 Proxy guard: allows public content reads and requires
+ * a session cookie for private pages and data APIs.
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  if (isPublicPath(pathname)) {
+  if (isPublicPath(pathname, request.method)) {
     return NextResponse.next();
   }
 

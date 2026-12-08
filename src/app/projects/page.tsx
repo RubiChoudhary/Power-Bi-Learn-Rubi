@@ -80,7 +80,7 @@ export default function ProjectsPage() {
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
             Real-World Portfolio
           </span>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#0B1F3A] mt-1">
+          <h1 className="page-heading text-[#0B1F3A] mt-1">
             End-to-End Analytics Projects
           </h1>
           <p className="text-sm text-slate-600 mt-1 max-w-2xl">

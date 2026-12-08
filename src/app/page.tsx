@@ -306,7 +306,7 @@ export default function DashboardPage() {
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 Zero to Job-Ready • Learn at Your Own Pace
               </span>
-              <h1 className="text-2xl sm:text-4xl font-bold mt-4 tracking-tight leading-tight">
+              <h1 className="page-heading mt-4 text-white">
                 Learn Data Analytics & Power BI in Plain English
               </h1>
               <p className="text-slate-300 text-sm sm:text-base mt-3 leading-relaxed">

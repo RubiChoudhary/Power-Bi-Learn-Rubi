@@ -157,7 +157,7 @@ function LessonPageContent() {
   if (error) {
     return (
       <div className="max-w-4xl mx-auto card-surface p-8 text-center space-y-3 border border-rose-200 bg-rose-50/40">
-        <h1 className="text-lg font-bold text-rose-800">Unable to load lesson</h1>
+        <h1 className="page-heading text-rose-800">Unable to load lesson</h1>
         <p className="text-sm text-rose-700 max-w-xl mx-auto">{error}</p>
         <div className="flex justify-center gap-3 pt-1">
           <button
@@ -185,7 +185,7 @@ function LessonPageContent() {
   if (notFound || !lesson) {
     return (
       <div className="card-surface p-8 text-center">
-        <h1 className="text-xl font-bold text-[#0B1F3A]">Lesson Not Found</h1>
+        <h1 className="page-heading text-[#0B1F3A]">Lesson Not Found</h1>
         <Link href="/library" className="text-sm font-semibold text-emerald-600 mt-3 inline-block">
           ← Back to Learning Library
         </Link>
@@ -280,7 +280,7 @@ function LessonPageContent() {
           </div>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#0B1F3A] tracking-tight">
+        <h1 className="page-heading text-[#0B1F3A]">
           {lesson.title}
         </h1>
 

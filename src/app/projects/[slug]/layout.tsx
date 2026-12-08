@@ -1,0 +1,27 @@
+import type { ReactNode } from "react";
+import { createSeoMetadata, readableRouteSlug } from "@/lib/seoMetadata";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const projectTitle = readableRouteSlug(slug);
+
+  return createSeoMetadata({
+    title: `${projectTitle} Analytics Project | Learn Rubi`,
+    description: `Explore the ${projectTitle} data analytics project, including its business problem, analysis workflow, key metrics, and presentation guidance.`,
+    canonical: `/projects/${encodeURIComponent(slug)}`,
+    keywords: [
+      projectTitle,
+      "data analytics project",
+      "analytics portfolio project",
+      "Power BI project",
+    ],
+  });
+}
+
+export default function ProjectLayout({ children }: { children: ReactNode }) {
+  return children;
+}

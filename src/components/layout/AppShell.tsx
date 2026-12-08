@@ -24,15 +24,7 @@ import {
 import { LevelBadge } from "@/components/common/LevelBadge";
 import { NotificationBell } from "@/components/layout/NotificationBell";
 import type { LessonSummaryDto, SubjectSummaryDto } from "@/types/curriculum";
-
-const PUBLIC_AUTH_ROUTES = new Set([
-  "/login",
-  "/register",
-  "/signup",
-  "/forgot-password",
-  "/reset-password",
-  "/verify-email",
-]);
+import { isPublicPagePath } from "@/lib/publicRoutes";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: IconHome },
@@ -150,7 +142,7 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const isAuthRoute = PUBLIC_AUTH_ROUTES.has(pathname);
+  const isPublicRoute = isPublicPagePath(pathname);
   const {
     progress,
     streak,
@@ -182,16 +174,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authLoading && !user && !isAuthRoute) {
+    if (!authLoading && !user && !isPublicRoute) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     }
-  }, [authLoading, user, isAuthRoute, pathname, router]);
+  }, [authLoading, user, isPublicRoute, pathname, router]);
 
   useEffect(() => {
-    if (!user) {
-      setSubjects([]);
-      return;
-    }
+    if (!user) return;
 
     const controller = new AbortController();
     apiClient
@@ -249,10 +238,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         .join("")
     : "";
 
+  const visibleSubjects = useMemo(
+    () => (user ? subjects : []),
+    [user, subjects]
+  );
   const completedCount = progress.completedLessons.length;
   const totalCount = useMemo(
-    () => subjects.reduce((sum, s) => sum + s.lessonCount, 0),
-    [subjects]
+    () => visibleSubjects.reduce((sum, s) => sum + s.lessonCount, 0),
+    [visibleSubjects]
   );
   const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
@@ -271,7 +264,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <Suspense fallback={<div className="flex-1" />}>
-          <DesktopNavLinks subjects={subjects} studyTrack={studyTrack} />
+          <DesktopNavLinks subjects={visibleSubjects} studyTrack={studyTrack} />
         </Suspense>
 
         <div className="p-4 m-3 rounded-xl bg-white/5 border border-white/10">
@@ -649,7 +642,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ))}
             </div>
           )}
-          {!user && !isAuthRoute ? (
+          {!user && !isPublicRoute ? (
             <div className="max-w-md mx-auto mt-16 card-surface p-8 text-center space-y-3">
               <p className="text-sm font-semibold text-[#0B1F3A]">
                 {authLoading ? "Checking your session..." : "Sign in required"}
@@ -669,7 +662,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {needsSelection && !isAuthRoute && (
+      {needsSelection && !isPublicRoute && (
         <div
           className="fixed inset-0 z-50 bg-[#0B1F3A]/60 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"

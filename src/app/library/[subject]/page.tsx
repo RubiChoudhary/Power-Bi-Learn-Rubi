@@ -87,7 +87,7 @@ function SubjectPageContent() {
   if (error) {
     return (
       <div className="card-surface p-8 text-center space-y-3 border border-rose-200 bg-rose-50/40">
-        <h1 className="text-lg font-bold text-rose-800">Unable to load subject</h1>
+        <h1 className="page-heading text-rose-800">Unable to load subject</h1>
         <p className="text-sm text-rose-700 max-w-xl mx-auto">{error}</p>
         <div className="flex justify-center gap-3 pt-1">
           <button
@@ -115,7 +115,7 @@ function SubjectPageContent() {
   if (notFound || !subject) {
     return (
       <div className="card-surface p-8 text-center">
-        <h1 className="text-xl font-bold text-[#0B1F3A]">Subject Not Found</h1>
+        <h1 className="page-heading text-[#0B1F3A]">Subject Not Found</h1>
         <Link href="/library" className="text-sm font-semibold text-emerald-600 mt-3 inline-block">
           ← Back to Learning Library
         </Link>
@@ -155,7 +155,7 @@ function SubjectPageContent() {
                 <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
                   {subject.levelRange}
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-bold text-[#0B1F3A]">
+                <h1 className="page-heading text-[#0B1F3A]">
                   {subject.title}
                 </h1>
               </div>

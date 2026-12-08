@@ -387,7 +387,7 @@ function InterviewsContent() {
             <IconInterview className="w-4 h-4" />
             Career & Interview Readiness
           </span>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#0B1F3A] mt-1">
+          <h1 className="page-heading text-[#0B1F3A] mt-1">
             Data Analyst Interview Prep
           </h1>
           <p className="text-sm text-slate-600 mt-1">

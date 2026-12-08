@@ -1,17 +1,5 @@
 import type { MetadataRoute } from "next";
-
-function getSiteOrigin(): string {
-  if (process.env.APP_URL) {
-    return process.env.APP_URL.replace(/\/+$/, "");
-  }
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  }
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
-  }
-  return "http://localhost:3000";
-}
+import { getSiteOrigin } from "@/lib/siteUrl";
 
 export default function robots(): MetadataRoute.Robots {
   const origin = getSiteOrigin();

@@ -5,7 +5,10 @@ import path from "node:path";
 import { validateServerEnv } from "../src/server/config/env";
 import { assertSameOrigin } from "../src/server/auth/csrf";
 import robots from "../src/app/robots";
-import sitemap from "../src/app/sitemap";
+import { buildSitemapEntries } from "../src/lib/seoSitemap";
+import { isPublicContentApiPath, isPublicPagePath } from "../src/lib/publicRoutes";
+import { proxy } from "../src/proxy";
+import { NextRequest } from "next/server";
 import nextConfig from "../next.config";
 
 test("validateServerEnv enforces DATABASE_URL, email verification readiness, and never leaks secrets", () => {
@@ -100,7 +103,7 @@ test("next.config.ts configures essential HTTP security headers", async () => {
   }
 });
 
-test("robots.ts blocks private/auth/admin routes and sitemap.ts lists public pages only", () => {
+test("robots.ts blocks private routes and sitemap entries cover public static and dynamic pages", () => {
   const robotsConfig = robots();
   const rules = Array.isArray(robotsConfig.rules)
     ? robotsConfig.rules
@@ -128,12 +131,71 @@ test("robots.ts blocks private/auth/admin routes and sitemap.ts lists public pag
     );
   }
 
-  const mapEntries = sitemap();
+  const updatedAt = new Date("2026-01-01T00:00:00.000Z");
+  const mapEntries = buildSitemapEntries("https://learnrubi.example.com", {
+    subjects: [{ slug: "power-bi", updatedAt }],
+    lessons: [{ slug: "dax-basics", updatedAt, subject: { slug: "power-bi" } }],
+    projects: [{ slug: "sales-analysis", updatedAt }],
+  });
   const urls = mapEntries.map((entry) => new URL(entry.url).pathname);
   assert.equal(urls.includes("/"), true);
   assert.equal(urls.includes("/library"), true);
+  assert.equal(urls.includes("/library/power-bi"), true);
+  assert.equal(urls.includes("/library/power-bi/dax-basics"), true);
+  assert.equal(urls.includes("/projects/sales-analysis"), true);
   assert.equal(urls.includes("/admin"), false);
   assert.equal(urls.includes("/profile"), false);
+
+  const verificationPath = path.join(
+    process.cwd(),
+    "public",
+    "google393b5772ade2ca94.html"
+  );
+  assert.equal(
+    fs.readFileSync(verificationPath, "utf8").trim(),
+    "google-site-verification: google393b5772ade2ca94.html"
+  );
+});
+
+test("Google Search Console verification file is available without a session", () => {
+  const response = proxy(
+    new NextRequest(
+      "https://learnrubi.example.com/google393b5772ade2ca94.html"
+    )
+  );
+  assert.equal(response.headers.get("x-middleware-next"), "1");
+});
+
+test("public learning routes allow anonymous reads without opening write APIs", () => {
+  assert.equal(isPublicPagePath("/"), true);
+  assert.equal(isPublicPagePath("/library/power-bi/dax-basics"), true);
+  assert.equal(isPublicPagePath("/projects/sales-analysis"), true);
+  assert.equal(isPublicPagePath("/admin"), false);
+  assert.equal(isPublicPagePath("/profile"), false);
+
+  assert.equal(isPublicContentApiPath("/api/subjects", "GET"), true);
+  assert.equal(
+    isPublicContentApiPath("/api/subjects/power-bi/lessons", "GET"),
+    true
+  );
+  assert.equal(isPublicContentApiPath("/api/projects/sales-analysis", "GET"), true);
+  assert.equal(isPublicContentApiPath("/api/projects", "POST"), false);
+  assert.equal(isPublicContentApiPath("/api/profile", "GET"), false);
+
+  const publicPageResponse = proxy(
+    new NextRequest("https://learnrubi.example.com/library")
+  );
+  const publicApiResponse = proxy(
+    new NextRequest("https://learnrubi.example.com/api/subjects")
+  );
+  const privateWriteResponse = proxy(
+    new NextRequest("https://learnrubi.example.com/api/projects", {
+      method: "POST",
+    })
+  );
+  assert.equal(publicPageResponse.headers.get("x-middleware-next"), "1");
+  assert.equal(publicApiResponse.headers.get("x-middleware-next"), "1");
+  assert.equal(privateWriteResponse.status, 401);
 });
 
 test("Prisma baseline migration exists and contains non-destructive DDL only", () => {

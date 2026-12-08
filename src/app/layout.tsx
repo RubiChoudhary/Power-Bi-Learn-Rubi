@@ -7,30 +7,27 @@ import { LearningProvider } from "@/context/LearningContext";
 import { StudyTrackProvider } from "@/context/StudyTrackContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { AppShell } from "@/components/layout/AppShell";
-
-function getMetadataOrigin(): URL {
-  const raw =
-    process.env.APP_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : "http://localhost:3000");
-  try {
-    return new URL(raw);
-  } catch {
-    return new URL("http://localhost:3000");
-  }
-}
+import { getSiteOrigin } from "@/lib/siteUrl";
 
 export const metadata: Metadata = {
-  metadataBase: getMetadataOrigin(),
+  metadataBase: new URL(getSiteOrigin()),
   title: {
-    default: "Learn Rubi | Never Give Up",
+    default: "Learn Rubi | Data Analytics Learning",
     template: "%s | Learn Rubi",
   },
   description:
     "Self-paced interactive learning platform for Data Analytics, Excel, SQL, Statistics, Python, Power BI, DAX, and Data Storytelling.",
+  keywords: [
+    "data analytics learning",
+    "Power BI",
+    "Excel",
+    "SQL",
+    "statistics",
+    "Python",
+    "DAX",
+    "data storytelling",
+  ],
+  alternates: { canonical: "/" },
   openGraph: {
     title: "Learn Rubi | Data Analytics & Power BI Mastery",
     description:

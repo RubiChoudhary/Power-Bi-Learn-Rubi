@@ -326,7 +326,7 @@ export default function PracticeZonePage() {
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
             Interactive Practice Zone
           </span>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#0B1F3A] mt-1">
+          <h1 className="page-heading text-[#0B1F3A] mt-1">
             Hands-On Analytics Challenges
           </h1>
           <p className="text-sm text-slate-600 mt-1">

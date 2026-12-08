@@ -300,7 +300,7 @@ function ProjectDetailContent() {
   if (notFound || !project) {
     return (
       <div className="card-surface p-8 text-center">
-        <h1 className="text-xl font-bold text-[#0B1F3A]">Project Not Found</h1>
+        <h1 className="page-heading text-[#0B1F3A]">Project Not Found</h1>
         <Link
           href="/projects"
           className="text-sm font-semibold text-emerald-600 mt-3 inline-block"
@@ -375,7 +375,7 @@ function ProjectDetailContent() {
           </div>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#0B1F3A] mt-4">
+        <h1 className="page-heading text-[#0B1F3A] mt-4">
           {project.title}
         </h1>
 
