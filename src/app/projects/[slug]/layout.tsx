@@ -10,7 +10,7 @@ export async function generateMetadata({
   const projectTitle = readableRouteSlug(slug);
 
   return createSeoMetadata({
-    title: `${projectTitle} Analytics Project | Learn Rubi`,
+    title: `${projectTitle} Analytics Project | Skill Bloom`,
     description: `Explore the ${projectTitle} data analytics project, including its business problem, analysis workflow, key metrics, and presentation guidance.`,
     canonical: `/projects/${encodeURIComponent(slug)}`,
     keywords: [

@@ -254,11 +254,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-[#0B1F3A] text-white border-r border-slate-800 z-30">
         <div className="flex items-center gap-3 px-6 h-16 border-b border-white/10">
-          <img src="/icons/datapath-logo.svg" alt="Learn Rubi" className="w-9 h-9 rounded-lg" />
+          <img src="/icons/datapath-logo.svg" alt="Skill Bloom" className="w-9 h-9 rounded-lg" />
           <div>
-            <span className="font-bold text-lg tracking-tight text-white">Learn Rubi</span>
+            <span className="font-bold text-lg tracking-tight text-white">Skill Bloom</span>
             <p className="text-[11px] text-emerald-300 font-medium leading-none">
-              Never Give Up
+              Learn, Practice &amp; Grow
             </p>
           </div>
         </div>
@@ -302,10 +302,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <aside className="relative w-72 max-w-[85vw] bg-[#0B1F3A] text-white flex flex-col h-full z-10 p-4 overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-white/10">
               <div className="flex items-center gap-2.5">
-                <img src="/icons/datapath-logo.svg" alt="Learn Rubi" className="w-8 h-8 rounded-lg" />
+                <img src="/icons/datapath-logo.svg" alt="Skill Bloom" className="w-8 h-8 rounded-lg" />
                 <div>
-                  <span className="font-bold text-base block leading-tight">Learn Rubi</span>
-                  <span className="text-[10px] text-emerald-300 font-medium block leading-none">Never Give Up</span>
+                  <span className="font-bold text-base block leading-tight">Skill Bloom</span>
+                  <span className="text-[10px] text-emerald-300 font-medium block leading-none">Learn, Practice &amp; Grow</span>
                 </div>
               </div>
               <button

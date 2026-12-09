@@ -100,7 +100,7 @@ function renderBrandedEmail(opts: {
   const ctaBg = opts.cta?.bg ?? "#10B981";
   const footerNote =
     opts.footerNote ??
-    "Manage your notification preferences anytime on your Learn Rubi profile page.";
+    "Manage your notification preferences anytime on your Skill Bloom profile page.";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -120,8 +120,8 @@ function renderBrandedEmail(opts: {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td>
-                    <span style="display:inline-block;font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;">Learn Rubi</span>
-                    <div style="font-size:12px;font-weight:600;color:#34D399;margin-top:3px;">Never Give Up • Data Analytics &amp; Power BI</div>
+                    <span style="display:inline-block;font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#FFFFFF;">Skill Bloom</span>
+                    <div style="font-size:12px;font-weight:600;color:#34D399;margin-top:3px;">Learn, Practice &amp; Grow • Data Analytics &amp; Power BI</div>
                   </td>
                 </tr>
               </table>
@@ -192,12 +192,12 @@ function renderBrandedEmail(opts: {
 export function buildWelcomeEmail(name: string): EmailPayload {
   const libraryUrl = `${getAppUrl()}/library`;
   return {
-    subject: "Welcome to Learn Rubi — start your Data Analytics journey",
-    text: `Hi ${name},\n\nWelcome to Learn Rubi! Your learning account is active and ready.\nExplore structured lessons in Excel, SQL, Python, Power BI, and DAX:\n${libraryUrl}\n\nHappy learning,\nLearn Rubi`,
+    subject: "Welcome to Skill Bloom — start your Data Analytics journey",
+    text: `Hi ${name},\n\nWelcome to Skill Bloom! Your learning account is active and ready.\nExplore structured lessons in Excel, SQL, Python, Power BI, and DAX:\n${libraryUrl}\n\nHappy learning,\nSkill Bloom`,
     html: renderBrandedEmail({
-      preheader: "Your Learn Rubi account is ready. Start your Data Analytics & Power BI journey.",
+      preheader: "Your Skill Bloom account is ready. Start your Data Analytics & Power BI journey.",
       badgeText: "Welcome",
-      heading: "Welcome to Learn Rubi!",
+      heading: "Welcome to Skill Bloom!",
       greetingName: name,
       bodyHtml:
         "<p style='margin:0 0 12px 0;'>Your account is ready. Pick up structured lessons across <strong>Analytics Fundamentals, Excel, SQL, Python, Power BI, and DAX</strong> &mdash; your progress, quizzes, and achievements sync automatically.</p>",
@@ -219,9 +219,9 @@ export function buildAchievementUnlockedEmail(
   const libraryUrl = `${getAppUrl()}/library`;
   return {
     subject: `Achievement unlocked: ${payload.title}`,
-    text: `Hi ${name},\n\nCongratulations! You unlocked the "${payload.title}" achievement on Learn Rubi.\n${payload.description} (${payload.criteriaText})\n\nKeep your momentum going and jump into your next lesson:\n${libraryUrl}\n\nView your achievements:\n${achUrl}`,
+    text: `Hi ${name},\n\nCongratulations! You unlocked the "${payload.title}" achievement on Skill Bloom.\n${payload.description} (${payload.criteriaText})\n\nKeep your momentum going and jump into your next lesson:\n${libraryUrl}\n\nView your achievements:\n${achUrl}`,
     html: renderBrandedEmail({
-      preheader: `Congratulations! You unlocked "${payload.title}" on Learn Rubi — keep studying!`,
+      preheader: `Congratulations! You unlocked "${payload.title}" on Skill Bloom — keep studying!`,
       badgeText: "Achievement Unlocked",
       heading: payload.title,
       greetingName: name,
@@ -239,10 +239,10 @@ export function buildStreakMilestoneEmail(
 ): EmailPayload {
   const dashUrl = getAppUrl();
   return {
-    subject: `${payload.streakDays}-day learning streak reached on Learn Rubi!`,
-    text: `Hi ${name},\n\nGreat consistency! You reached a ${payload.streakDays}-day active learning streak on Learn Rubi.\nKeep going:\n${dashUrl}`,
+    subject: `${payload.streakDays}-day learning streak reached on Skill Bloom!`,
+    text: `Hi ${name},\n\nGreat consistency! You reached a ${payload.streakDays}-day active learning streak on Skill Bloom.\nKeep going:\n${dashUrl}`,
     html: renderBrandedEmail({
-      preheader: `You reached a ${payload.streakDays}-day learning streak on Learn Rubi.`,
+      preheader: `You reached a ${payload.streakDays}-day learning streak on Skill Bloom.`,
       badgeText: "Streak Milestone",
       badgeBg: "#FEF3C7",
       badgeColor: "#B45309",
@@ -265,8 +265,8 @@ export function buildLearningMilestoneEmail(
 ): EmailPayload {
   const targetUrl = buildSafeHref(payload.linkUrl);
   return {
-    subject: `Learn Rubi Milestone: ${payload.milestoneTitle}`,
-    text: `Hi ${name},\n\n${payload.milestoneTitle}\n${payload.message}\n\nOpen Learn Rubi:\n${targetUrl}`,
+    subject: `Skill Bloom Milestone: ${payload.milestoneTitle}`,
+    text: `Hi ${name},\n\n${payload.milestoneTitle}\n${payload.message}\n\nOpen Skill Bloom:\n${targetUrl}`,
     html: renderBrandedEmail({
       preheader: payload.milestoneTitle,
       badgeText: "Learning Milestone",
@@ -334,19 +334,19 @@ export const emailService: EmailProvider = {
     const verifyUrl = `${getAppUrl()}/verify-email?token=${encodeURIComponent(rawToken)}`;
     return sendRawEmail({
       to,
-      subject: "Verify your Learn Rubi email address",
-      text: `Hi ${name},\n\nVerify your Learn Rubi email address by opening this link (valid for 24 hours):\n${verifyUrl}\n\nIf you did not create an account, you can safely ignore this email.`,
+      subject: "Verify your Skill Bloom email address",
+      text: `Hi ${name},\n\nVerify your Skill Bloom email address by opening this link (valid for 24 hours):\n${verifyUrl}\n\nIf you did not create an account, you can safely ignore this email.`,
       html: renderBrandedEmail({
-        preheader: "Verify your email address to complete your Learn Rubi account setup.",
+        preheader: "Verify your email address to complete your Skill Bloom account setup.",
         badgeText: "Email Verification",
-        heading: "Verify your Learn Rubi account",
+        heading: "Verify your Skill Bloom account",
         greetingName: name,
         bodyHtml:
-          "<p style='margin:0;'>Please verify your email address to complete your Learn Rubi account setup. This verification link expires in <strong>24 hours</strong>.</p>",
+          "<p style='margin:0;'>Please verify your email address to complete your Skill Bloom account setup. This verification link expires in <strong>24 hours</strong>.</p>",
         cta: { label: "Verify Email Address", url: verifyUrl, bg: "#10B981" },
         fallbackUrl: verifyUrl,
         footerNote:
-          "If you did not create a Learn Rubi account, you can safely ignore this email.",
+          "If you did not create a Skill Bloom account, you can safely ignore this email.",
       }),
     });
   },
@@ -355,17 +355,17 @@ export const emailService: EmailProvider = {
     const resetUrl = `${getAppUrl()}/reset-password?token=${encodeURIComponent(rawToken)}`;
     return sendRawEmail({
       to,
-      subject: "Reset your Learn Rubi password",
-      text: `Hi ${name},\n\nWe received a request to reset your Learn Rubi password. Open this link within 1 hour:\n${resetUrl}\n\nIf you didn't request this, ignore this email.`,
+      subject: "Reset your Skill Bloom password",
+      text: `Hi ${name},\n\nWe received a request to reset your Skill Bloom password. Open this link within 1 hour:\n${resetUrl}\n\nIf you didn't request this, ignore this email.`,
       html: renderBrandedEmail({
-        preheader: "Reset your Learn Rubi password (link expires in 1 hour).",
+        preheader: "Reset your Skill Bloom password (link expires in 1 hour).",
         badgeText: "Security",
         badgeBg: "#F1F5F9",
         badgeColor: "#0B1F3A",
         heading: "Password Reset Request",
         greetingName: name,
         bodyHtml:
-          "<p style='margin:0;'>We received a request to reset your Learn Rubi password. Click the button below to choose a new password. This link expires in <strong>1 hour</strong>.</p>",
+          "<p style='margin:0;'>We received a request to reset your Skill Bloom password. Click the button below to choose a new password. This link expires in <strong>1 hour</strong>.</p>",
         cta: { label: "Reset Password", url: resetUrl, bg: "#0B1F3A" },
         fallbackUrl: resetUrl,
         footerNote:
@@ -378,17 +378,17 @@ export const emailService: EmailProvider = {
     const resetPageUrl = `${getAppUrl()}/forgot-password`;
     return sendRawEmail({
       to,
-      subject: "Your Learn Rubi password was changed",
-      text: `Hi ${name},\n\nThis is a confirmation that your Learn Rubi password was just changed. If this wasn't you, reset your password immediately.`,
+      subject: "Your Skill Bloom password was changed",
+      text: `Hi ${name},\n\nThis is a confirmation that your Skill Bloom password was just changed. If this wasn't you, reset your password immediately.`,
       html: renderBrandedEmail({
-        preheader: "Confirmation that your Learn Rubi password was updated.",
+        preheader: "Confirmation that your Skill Bloom password was updated.",
         badgeText: "Security Notice",
         badgeBg: "#FEE2E2",
         badgeColor: "#B91C1C",
         heading: "Your password was updated",
         greetingName: name,
         bodyHtml:
-          "<p style='margin:0;'>This is a confirmation that your Learn Rubi password was changed and older sessions have been signed out.</p>",
+          "<p style='margin:0;'>This is a confirmation that your Skill Bloom password was changed and older sessions have been signed out.</p>",
         calloutHtml:
           "If you did not make this change, reset your password immediately to secure your account.",
         cta: { label: "Secure Account", url: resetPageUrl, bg: "#0B1F3A" },

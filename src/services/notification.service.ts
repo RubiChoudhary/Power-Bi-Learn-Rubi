@@ -45,7 +45,7 @@ export function createNotificationService(deps: {
       return createSafe({
         userId,
         type: "SYSTEM",
-        title: `Welcome to Learn Rubi, ${name}!`,
+        title: `Welcome to Skill Bloom, ${name}!`,
         body: "Start your first Data Analytics or Power BI lesson to unlock milestones and build your learning streak.",
         linkUrl: "/library",
         entityType: "User",

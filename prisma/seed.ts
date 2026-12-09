@@ -116,7 +116,7 @@ async function main() {
   }
 
   const now = new Date();
-  console.log("Starting idempotent Learn Rubi curriculum seed...");
+  console.log("Starting idempotent Skill Bloom curriculum seed...");
 
   // 1. Seed Subjects
   const subjectIdBySlug = new Map<string, string>();

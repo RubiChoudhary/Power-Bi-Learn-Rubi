@@ -10,8 +10,8 @@ export async function generateMetadata({
   const subjectTitle = readableRouteSlug(subject);
 
   return createSeoMetadata({
-    title: `${subjectTitle} Data Analytics Lessons | Learn Rubi`,
-    description: `Learn ${subjectTitle} through clear, practical lessons, examples, and exercises in the Learn Rubi learning library.`,
+    title: `${subjectTitle} Data Analytics Lessons | Skill Bloom`,
+    description: `Learn ${subjectTitle} through clear, practical lessons, examples, and exercises in the Skill Bloom learning library.`,
     canonical: `/library/${encodeURIComponent(subject)}`,
     keywords: [
       subjectTitle,

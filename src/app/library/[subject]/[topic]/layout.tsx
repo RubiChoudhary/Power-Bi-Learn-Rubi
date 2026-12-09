@@ -11,7 +11,7 @@ export async function generateMetadata({
   const topicTitle = readableRouteSlug(topic);
 
   return createSeoMetadata({
-    title: `${topicTitle}: ${subjectTitle} Lesson | Learn Rubi`,
+    title: `${topicTitle}: ${subjectTitle} Lesson | Skill Bloom`,
     description: `Understand ${topicTitle} with practical examples and guided activities in this ${subjectTitle} lesson.`,
     canonical: `/library/${encodeURIComponent(subject)}/${encodeURIComponent(topic)}`,
     keywords: [

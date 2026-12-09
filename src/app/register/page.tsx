@@ -112,7 +112,7 @@ export default function RegisterPage() {
                 autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Rubi Choudhary"
+                placeholder="Alex Morgan"
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 outline-none"
               />
               {fieldErrors.name?.[0] && (
@@ -184,7 +184,7 @@ export default function RegisterPage() {
                 className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
               />
               <span>
-                I agree to the Learn Rubi Terms of Service and Privacy Policy.
+                I agree to the Skill Bloom Terms of Service and Privacy Policy.
               </span>
             </label>
             {fieldErrors.acceptTerms?.[0] && (

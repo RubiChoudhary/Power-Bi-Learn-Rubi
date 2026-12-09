@@ -12,8 +12,8 @@ import { getSiteOrigin } from "@/lib/siteUrl";
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteOrigin()),
   title: {
-    default: "Learn Rubi | Data Analytics Learning",
-    template: "%s | Learn Rubi",
+    default: "Skill Bloom | Data Analytics & Power BI Learning",
+    template: "%s | Skill Bloom",
   },
   description:
     "Self-paced interactive learning platform for Data Analytics, Excel, SQL, Statistics, Python, Power BI, DAX, and Data Storytelling.",
@@ -29,11 +29,11 @@ export const metadata: Metadata = {
   ],
   alternates: { canonical: "/" },
   openGraph: {
-    title: "Learn Rubi | Data Analytics & Power BI Mastery",
+    title: "Skill Bloom | Data Analytics & Power BI Mastery",
     description:
       "Self-paced interactive learning platform for Data Analytics, Excel, SQL, Statistics, Python, Power BI, DAX, and Data Storytelling.",
     type: "website",
-    siteName: "Learn Rubi",
+    siteName: "Skill Bloom",
   },
 };
 

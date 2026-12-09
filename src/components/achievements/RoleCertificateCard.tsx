@@ -79,7 +79,7 @@ export function RoleCertificateCard({
     <section className="rounded-2xl border-4 border-double border-amber-400 bg-gradient-to-br from-white via-amber-50/30 to-emerald-50/40 p-6 sm:p-10 shadow-lg text-center space-y-5">
       <div className="flex items-center justify-center gap-2">
         <span className="px-3 py-1 rounded-full bg-[#0B1F3A] text-emerald-300 text-[11px] font-extrabold uppercase tracking-widest">
-          Learn Rubi • Certificate of Appreciation
+          Skill Bloom • Certificate of Appreciation
         </span>
       </div>
 
@@ -111,7 +111,7 @@ export function RoleCertificateCard({
         <div className="h-8 w-px bg-slate-200 hidden sm:block" />
         <div>
           <span className="block font-bold text-[#0B1F3A]">{issuedDate}</span>
-          <span>Learn Rubi Academy</span>
+          <span>Skill Bloom Academy</span>
         </div>
       </div>
 

@@ -19,10 +19,10 @@ import type {
 } from "@/types/admin";
 
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsDto = {
-  platformName: "Learn Rubi",
+  platformName: "Skill Bloom",
   platformDescription:
     "Interactive self-paced Data Analytics & Power BI learning platform.",
-  supportEmail: "support@learnrubi.com",
+  supportEmail: "support@skillbloom.academy",
   maintenanceMode: false,
   publicRegistrationEnabled: true,
   defaultDailyGoalMinutes: 20,

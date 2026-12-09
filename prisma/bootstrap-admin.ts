@@ -13,7 +13,7 @@ const BootstrapEnvSchema = z.object({
     .regex(/[a-z]/, "ADMIN_PASSWORD must include a lowercase letter.")
     .regex(/[0-9]/, "ADMIN_PASSWORD must include a number.")
     .regex(/[^A-Za-z0-9]/, "ADMIN_PASSWORD must include a special character."),
-  ADMIN_NAME: z.string().trim().min(2).max(80).default("Learn Rubi Admin"),
+  ADMIN_NAME: z.string().trim().min(2).max(80).default("Skill Bloom Admin"),
 });
 
 async function main() {
@@ -24,7 +24,7 @@ async function main() {
   const parsed = BootstrapEnvSchema.safeParse({
     ADMIN_EMAIL: process.env.ADMIN_EMAIL,
     ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
-    ADMIN_NAME: process.env.ADMIN_NAME || "Learn Rubi Admin",
+    ADMIN_NAME: process.env.ADMIN_NAME || "Skill Bloom Admin",
   });
 
   if (!parsed.success) {

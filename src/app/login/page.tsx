@@ -73,7 +73,7 @@ function LoginForm() {
       <div className="card-surface p-6 sm:p-8 space-y-6">
         <div>
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
-            Learn Rubi Account
+            Skill Bloom Account
           </span>
           <h1 className="text-2xl font-bold text-[#0B1F3A] mt-1">
             Sign In to Continue
@@ -153,7 +153,7 @@ function LoginForm() {
         </form>
 
         <p className="text-xs text-center text-slate-600 pt-2 border-t border-slate-100">
-          New to Learn Rubi?{" "}
+          New to Skill Bloom?{" "}
           <Link href="/register" className="font-bold text-emerald-600 hover:underline">
             Create a free Learner account
           </Link>

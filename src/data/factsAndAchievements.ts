@@ -42,7 +42,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: "first-step",
     title: "First Step Taken",
-    description: "Complete your very first lesson on Learn Rubi.",
+    description: "Complete your very first lesson on Skill Bloom.",
     badgeColor: "#10B981",
     criteriaText: "Complete 1 lesson",
   },
