@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { connection } from "next/server";
 import { createSeoMetadata, readableRouteSlug } from "@/lib/seoMetadata";
 
 export async function generateMetadata({
@@ -6,6 +7,7 @@ export async function generateMetadata({
 }: {
   params: Promise<{ subject: string; topic: string }>;
 }) {
+  await connection();
   const { subject, topic } = await params;
   const subjectTitle = readableRouteSlug(subject);
   const topicTitle = readableRouteSlug(topic);
