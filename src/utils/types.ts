@@ -10,7 +10,8 @@ export type SubjectId =
   | "power-bi"
   | "dax"
   | "storytelling"
-  | "advanced-analytics";
+  | "advanced-analytics"
+  | "javascript";
 
 export interface SubjectMeta {
   id: SubjectId;
@@ -55,7 +56,7 @@ export interface InterviewQuestion {
 
 export interface PracticalExample {
   title: string;
-  language: "excel" | "sql" | "python" | "dax" | "powerbi" | "concept";
+  language: "excel" | "sql" | "python" | "dax" | "powerbi" | "javascript" | "concept";
   code: string;
   inputPreview?: {
     headers: string[];

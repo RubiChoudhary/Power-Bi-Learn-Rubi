@@ -44,6 +44,10 @@ const SUBJECT_DIAGRAM_IMAGES: Record<string, { src: string; alt: string }> = {
     src: "/images/star-schema-diagram.svg",
     alt: "BI Star Schema architecture",
   },
+  javascript: {
+    src: "/images/analytics-workflow.svg",
+    alt: "JavaScript execution and development workflow",
+  },
 };
 
 export function VisualDiagram({

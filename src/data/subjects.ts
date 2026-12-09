@@ -161,6 +161,22 @@ export const SUBJECTS: SubjectMeta[] = [
       "Drive data-informed decisions across leadership teams",
     ],
   },
+  {
+    id: "javascript",
+    title: "JavaScript for Web & Frontend Interviews",
+    shortTitle: "JavaScript",
+    description:
+      "Master JavaScript from fundamentals to the Event Loop. Learn variables, functions, array methods, closures, async/await, DOM events, ES6+, and Fetch API for real-world apps and frontend interviews.",
+    levelRange: "Beginner - Advanced",
+    accentColor: "#F59E0B",
+    bgTint: "#FEF3C7",
+    iconName: "Code",
+    outcomes: [
+      "Write clean ES6+ JavaScript using functions, arrays, objects, and destructuring",
+      "Explain hoisting, closures, prototypes, and the Event Loop in interviews",
+      "Build interactive UIs with DOM events, Promises, async/await, and Fetch API",
+    ],
+  },
 ];
 
 export function getSubjectById(id: string): SubjectMeta | undefined {

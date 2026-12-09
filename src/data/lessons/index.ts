@@ -9,6 +9,7 @@ import { POWER_BI_LESSONS } from "./powerBi";
 import { DAX_LESSONS } from "./dax";
 import { STORYTELLING_LESSONS } from "./storytelling";
 import { ADVANCED_ANALYTICS_LESSONS } from "./advancedAnalytics";
+import { JAVASCRIPT_LESSONS } from "./javascript";
 
 export const ALL_LESSONS: Lesson[] = [
   ...FUNDAMENTALS_LESSONS,
@@ -21,6 +22,7 @@ export const ALL_LESSONS: Lesson[] = [
   ...DAX_LESSONS,
   ...STORYTELLING_LESSONS,
   ...ADVANCED_ANALYTICS_LESSONS,
+  ...JAVASCRIPT_LESSONS,
 ];
 
 export function getLessonsBySubject(subjectId: SubjectId | string): Lesson[] {
