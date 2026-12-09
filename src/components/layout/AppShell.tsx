@@ -38,15 +38,48 @@ const NAV_ITEMS = [
 function DesktopNavLinks({
   subjects,
   studyTrack,
+  jsLessons,
 }: {
   subjects: SubjectSummaryDto[];
   studyTrack: StudyTrackId | null;
+  jsLessons: LessonSummaryDto[];
 }) {
   const pathname = usePathname();
   const { primaryLabel, secondaryLabel, primary, secondary } = useMemo(
     () => partitionSubjectsByTrack(subjects, studyTrack),
     [subjects, studyTrack]
   );
+
+  const renderJsTopicsGroup = () => {
+    if (jsLessons.length === 0) return null;
+    return (
+      <div className="pt-5 px-2">
+        <p className="text-[11px] uppercase tracking-wider text-amber-300 font-semibold mb-2">
+          JavaScript Topics ({jsLessons.length})
+        </p>
+        <div className="space-y-0.5">
+          {jsLessons.map((lesson) => {
+            const href = `/library/javascript/${lesson.slug}`;
+            const active = pathname === href;
+            return (
+              <Link
+                key={lesson.id}
+                href={href}
+                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                  active
+                    ? "bg-white/15 text-white font-semibold"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                }`}
+              >
+                <span className="truncate">{lesson.title}</span>
+                <span className="w-2 h-2 rounded-full shrink-0 bg-amber-400" />
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   const renderSubjectGroup = (title: string, items: SubjectSummaryDto[]) => {
     if (items.length === 0) return null;
@@ -105,7 +138,9 @@ function DesktopNavLinks({
         );
       })}
 
-      {renderSubjectGroup(primaryLabel, primary)}
+      {studyTrack === "javascript" && jsLessons.length > 0
+        ? renderJsTopicsGroup()
+        : renderSubjectGroup(primaryLabel, primary)}
       {renderSubjectGroup(secondaryLabel, secondary)}
     </nav>
   );
@@ -165,10 +200,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { studyTrack, needsSelection, isSavingTrack, selectStudyTrack } =
     useStudyTrack();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [showTrackPicker, setShowTrackPicker] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [searchFocused, setSearchFocused] = useState(false);
 
   const [subjects, setSubjects] = useState<SubjectSummaryDto[]>([]);
+  const [jsLessons, setJsLessons] = useState<LessonSummaryDto[]>([]);
   const [searchResults, setSearchResults] = useState<LessonSummaryDto[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -198,6 +240,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       controller.abort();
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user || studyTrack !== "javascript") {
+      setJsLessons([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    apiClient
+      .get<{ lessons: LessonSummaryDto[] }>(
+        "/api/subjects/javascript/lessons?limit=50&sort=order&order=asc",
+        { signal: controller.signal, skipUnauthorizedHandler: true }
+      )
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data?.lessons)) {
+          setJsLessons(data.lessons);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+    };
+  }, [user, studyTrack]);
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -264,7 +329,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <Suspense fallback={<div className="flex-1" />}>
-          <DesktopNavLinks subjects={visibleSubjects} studyTrack={studyTrack} />
+          <DesktopNavLinks
+            subjects={visibleSubjects}
+            studyTrack={studyTrack}
+            jsLessons={jsLessons}
+          />
         </Suspense>
 
         <div className="p-4 m-3 rounded-xl bg-white/5 border border-white/10">
@@ -281,7 +350,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p className="text-[11px] text-slate-400 mt-2">
             {completedCount} of {totalCount} topics mastered
           </p>
-          {user && streak && (
+          {mounted && user && streak && (
             <div className="mt-2.5 pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px]">
               <span className="text-slate-300">Learning Streak</span>
               <span className="font-bold text-amber-300">
@@ -477,6 +546,73 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {mounted && user && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowTrackPicker((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors"
+                  title="Choose which course you want to focus on"
+                  aria-expanded={showTrackPicker}
+                >
+                  <span>
+                    {studyTrack
+                      ? `Course: ${STUDY_TRACKS[studyTrack].label}`
+                      : "Choose Course"}
+                  </span>
+                  <span aria-hidden="true" className="text-[10px]">
+                    ▾
+                  </span>
+                </button>
+
+                {showTrackPicker && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowTrackPicker(false)}
+                    />
+                    <div className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-2 z-50 space-y-1">
+                      <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Choose Course Focus
+                      </p>
+                      {(["data-analyst", "power-bi", "javascript"] as const).map((trackId) => {
+                        const track = STUDY_TRACKS[trackId];
+                        const isSelected = studyTrack === track.id;
+                        return (
+                          <button
+                            key={track.id}
+                            type="button"
+                            disabled={isSavingTrack}
+                            onClick={async () => {
+                              await selectStudyTrack(track.id);
+                              setShowTrackPicker(false);
+                            }}
+                            className={`w-full text-left px-3 py-2.5 rounded-xl transition-colors flex items-center justify-between gap-2 ${
+                              isSelected
+                                ? "bg-emerald-50 text-emerald-800"
+                                : "hover:bg-slate-50 text-[#0B1F3A]"
+                            }`}
+                          >
+                            <div>
+                              <p className="text-xs font-bold">{track.label}</p>
+                              <p className="text-[11px] text-slate-500 line-clamp-1">
+                                {track.shortLabel}
+                              </p>
+                            </div>
+                            {isSelected && (
+                              <span className="text-xs font-bold text-emerald-600">
+                                ✓
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             <Link
               href="/practice"
               className="hidden lg:inline-flex px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0B1F3A] text-white hover:bg-[#132B4C] transition-colors"
@@ -484,7 +620,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Practice Zone
             </Link>
 
-            {authLoading ? (
+            {!mounted || authLoading ? (
               <div className="w-24 h-8 rounded-xl bg-slate-100 animate-pulse" />
             ) : user ? (
               <div className="flex items-center gap-2">
@@ -662,41 +798,61 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {needsSelection && !isPublicRoute && (
+      {mounted && needsSelection && !isPublicRoute && (
         <div
           className="fixed inset-0 z-50 bg-[#0B1F3A]/60 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="study-track-modal-title"
         >
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full p-6 sm:p-8 space-y-5">
-            <div>
-              <span className="inline-block px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold uppercase tracking-wider">
-                One-Time Setup
-              </span>
-              <h2
-                id="study-track-modal-title"
-                className="text-xl font-extrabold text-[#0B1F3A] mt-2"
-              >
-                What would you like to study?
-              </h2>
-              <p className="text-sm text-slate-600 mt-1">
-                Choose your primary focus so we can organize Data Analyst and
-                Power BI into separate sections for you. We&rsquo;ll remember
-                this choice for your account.
-              </p>
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 sm:p-8 space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <span className="inline-block px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold uppercase tracking-wider">
+                  {needsSelection ? "One-Time Setup" : "Switch Course"}
+                </span>
+                <h2
+                  id="study-track-modal-title"
+                  className="text-xl font-extrabold text-[#0B1F3A] mt-2"
+                >
+                  What would you like to study?
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Choose your primary focus so we can organize Data Analyst and
+                  Power BI into separate sections for you. We&rsquo;ll remember
+                  this choice for your account.
+                </p>
+              </div>
+              {!needsSelection && (
+                <button
+                  type="button"
+                  onClick={() => setShowTrackPicker(false)}
+                  aria-label="Close course selector"
+                  className="rounded-lg px-2 py-1 text-sm font-bold text-slate-400 hover:text-slate-700"
+                >
+                  ×
+                </button>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {(["data-analyst", "power-bi"] as const).map((trackId) => {
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {(["data-analyst", "power-bi", "javascript"] as const).map((trackId) => {
                 const track = STUDY_TRACKS[trackId];
+                const isSelected = studyTrack === track.id;
                 return (
                   <button
                     key={track.id}
                     type="button"
                     disabled={isSavingTrack}
-                    onClick={() => void selectStudyTrack(track.id)}
-                    className="text-left p-5 rounded-2xl border-2 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 transition-all space-y-2 disabled:opacity-60"
+                    onClick={async () => {
+                      await selectStudyTrack(track.id);
+                      setShowTrackPicker(false);
+                    }}
+                    className={`text-left p-5 rounded-2xl border-2 transition-all space-y-2 disabled:opacity-60 ${
+                      isSelected
+                        ? "border-emerald-500 bg-emerald-50/50"
+                        : "border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40"
+                    }`}
                   >
                     <p className="text-base font-extrabold text-[#0B1F3A]">
                       {track.label}
@@ -705,7 +861,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {track.description}
                     </p>
                     <span className="inline-block text-xs font-bold text-emerald-700 pt-1">
-                      {isSavingTrack ? "Saving..." : `Choose ${track.label} →`}
+                      {isSavingTrack
+                        ? "Saving..."
+                        : isSelected
+                        ? "Currently Active ✓"
+                        : `Choose ${track.label} →`}
                     </span>
                   </button>
                 );

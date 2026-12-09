@@ -1,4 +1,4 @@
-export type StudyTrackId = "data-analyst" | "power-bi";
+export type StudyTrackId = "data-analyst" | "power-bi" | "javascript";
 
 export interface StudyTrackMeta {
   id: StudyTrackId;
@@ -34,6 +34,14 @@ export const STUDY_TRACKS: Record<StudyTrackId, StudyTrackMeta> = {
       "Focus on Power BI Desktop, Star Schema modeling, Power Query, DAX formulas, and Executive Dashboard Storytelling.",
     subjectSlugs: ["power-bi", "dax", "data-cleaning", "storytelling"],
   },
+  javascript: {
+    id: "javascript",
+    label: "JavaScript",
+    shortLabel: "JavaScript Track",
+    description:
+      "Master JavaScript from Fundamentals and DOM Events to Closures, Async/Await, Fetch API, and the Event Loop.",
+    subjectSlugs: ["javascript"],
+  },
 };
 
 export function normalizeStudyTrack(value?: string | null): StudyTrackId | null {
@@ -44,6 +52,9 @@ export function normalizeStudyTrack(value?: string | null): StudyTrackId | null 
   }
   if (normalized === "power-bi" || normalized === "power bi") {
     return "power-bi";
+  }
+  if (normalized === "javascript" || normalized === "js") {
+    return "javascript";
   }
   return null;
 }
@@ -63,10 +74,19 @@ export function partitionSubjectsByTrack<T extends { slug: string }>(
   const primary = subjects.filter((s) => primarySet.has(s.slug));
   const secondary = subjects.filter((s) => !primarySet.has(s.slug));
 
+  if (activeTrack === "javascript") {
+    return {
+      primaryLabel: "JavaScript Track",
+      secondaryLabel: "Data Analytics & Power BI",
+      primary,
+      secondary,
+    };
+  }
+
   if (activeTrack === "power-bi") {
     return {
       primaryLabel: "Power BI Track",
-      secondaryLabel: "Data Analyst Track",
+      secondaryLabel: "Other Subjects",
       primary,
       secondary,
     };
@@ -74,7 +94,7 @@ export function partitionSubjectsByTrack<T extends { slug: string }>(
 
   return {
     primaryLabel: "Data Analyst Track",
-    secondaryLabel: "Power BI Track",
+    secondaryLabel: "Power BI & JavaScript",
     primary,
     secondary,
   };

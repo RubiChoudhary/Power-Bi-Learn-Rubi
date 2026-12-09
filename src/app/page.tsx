@@ -6,7 +6,7 @@ import { useLearningProgress } from "@/hooks/useLearningProgress";
 import { useAuth } from "@/context/AuthContext";
 import { useStudyTrack } from "@/context/StudyTrackContext";
 import { apiClient, getApiErrorMessage } from "@/lib/apiClient";
-import { STUDY_TRACKS } from "@/lib/studyTracks";
+import { STUDY_TRACKS, partitionSubjectsByTrack } from "@/lib/studyTracks";
 import { ALL_LESSONS, getLessonBySlug } from "@/data/lessons";
 import { SUBJECTS } from "@/data/subjects";
 import { ACHIEVEMENTS, DATA_FACTS } from "@/data/factsAndAchievements";
@@ -54,6 +54,43 @@ const LEARNING_STAGES = [
     title: "Senior Decision Making",
     desc: "Optimise models, run A/B tests, and build 8 real-world portfolio projects.",
     subjects: [{ id: "advanced-analytics", label: "Advanced Analytics" }],
+  },
+];
+
+const JS_LEARNING_STAGES = [
+  {
+    stage: "Stage 1",
+    title: "JavaScript Foundations",
+    desc: "Learn syntax, variables, operators, loops, and functions from scratch.",
+    subjects: [
+      { id: "javascript/javascript-fundamentals", label: "Fundamentals" },
+      { id: "javascript/variables-and-data-types", label: "Variables & Types" },
+      { id: "javascript/operators-and-conditions", label: "Operators" },
+      { id: "javascript/loops", label: "Loops" },
+      { id: "javascript/functions-and-scope", label: "Functions & Scope" },
+    ],
+  },
+  {
+    stage: "Stage 2",
+    title: "Intermediate Core",
+    desc: "Master arrays, objects, destructuring, closures, hoisting, promises, and DOM events.",
+    subjects: [
+      { id: "javascript/arrays-and-array-methods", label: "Arrays" },
+      { id: "javascript/objects-and-destructuring", label: "Objects" },
+      { id: "javascript/closures-and-hoisting", label: "Closures & Hoisting" },
+      { id: "javascript/promises-and-async-await", label: "Async/Await" },
+      { id: "javascript/dom-manipulation-and-events", label: "DOM & Events" },
+    ],
+  },
+  {
+    stage: "Stage 3",
+    title: "Advanced & Interviews",
+    desc: "Level up with ES6+ patterns, Fetch API error handling, and the Event Loop.",
+    subjects: [
+      { id: "javascript/es6-plus-features", label: "ES6+ Features" },
+      { id: "javascript/fetch-api-and-error-handling", label: "Fetch API" },
+      { id: "javascript/event-loop-and-advanced-concepts", label: "Event Loop" },
+    ],
   },
 ];
 
@@ -546,8 +583,13 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {LEARNING_STAGES.map((st, idx) => (
+        <div
+          className={`grid grid-cols-1 md:grid-cols-2 ${
+            studyTrack === "javascript" ? "xl:grid-cols-3" : "xl:grid-cols-4"
+          } gap-4`}
+        >
+          {(studyTrack === "javascript" ? JS_LEARNING_STAGES : LEARNING_STAGES).map(
+            (st, idx) => (
             <div
               key={st.stage}
               className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between"
@@ -574,7 +616,8 @@ export default function DashboardPage() {
                 ))}
               </div>
             </div>
-          ))}
+          )
+          )}
         </div>
       </section>
 
@@ -940,7 +983,13 @@ export default function DashboardPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {activeDbStats
-            ? activeDbStats.subjectProgress.map((sub) => (
+            ? (() => {
+                const { primary, secondary } = partitionSubjectsByTrack(
+                  activeDbStats.subjectProgress,
+                  studyTrack
+                );
+                return [...primary, ...secondary];
+              })().map((sub) => (
                 <Link
                   key={sub.subjectId}
                   href={`/library/${sub.slug}`}

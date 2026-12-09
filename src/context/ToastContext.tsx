@@ -125,13 +125,23 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 role="alert"
                 className={`pointer-events-auto rounded-2xl border p-4 shadow-lg backdrop-blur-sm transition-all ${style.container}`}
               >
-                <div className="flex items-start gap-3">
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${style.badge}`}
-                  >
-                    {style.label}
-                  </span>
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${style.badge}`}
+                    >
+                      {style.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => dismiss(t.id)}
+                      aria-label="Dismiss notification"
+                      className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-bold opacity-60 hover:opacity-100"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="min-w-0">
                     {t.title && (
                       <p className="text-xs font-bold leading-snug">
                         {t.title}
@@ -141,14 +151,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                       {t.message}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => dismiss(t.id)}
-                    aria-label="Dismiss notification"
-                    className="shrink-0 rounded-lg px-1.5 py-0.5 text-xs font-bold opacity-60 hover:opacity-100"
-                  >
-                    ×
-                  </button>
                 </div>
               </div>
             );

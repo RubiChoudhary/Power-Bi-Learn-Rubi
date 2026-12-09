@@ -31,6 +31,7 @@ export default function LibraryPage() {
   const [subjectsReloadTick, setSubjectsReloadTick] = useState(0);
 
   const [lessons, setLessons] = useState<LessonSummaryDto[]>([]);
+  const [jsLessons, setJsLessons] = useState<LessonSummaryDto[]>([]);
   const [lessonsLoading, setLessonsLoading] = useState(false);
   const [lessonsError, setLessonsError] = useState<string | null>(null);
   const [lessonsReloadTick, setLessonsReloadTick] = useState(0);
@@ -40,6 +41,28 @@ export default function LibraryPage() {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 200);
     return () => clearTimeout(timer);
   }, [query]);
+
+  // Fetch JavaScript lessons when JavaScript track is active
+  useEffect(() => {
+    if (studyTrack !== "javascript") {
+      setJsLessons([]);
+      return;
+    }
+
+    let cancelled = false;
+    fetch("/api/subjects/javascript/lessons?limit=50&sort=order&order=asc")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && json?.success && Array.isArray(json.data?.lessons)) {
+          setJsLessons(json.data.lessons as LessonSummaryDto[]);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [studyTrack]);
 
   // Fetch published subjects from /api/subjects
   useEffect(() => {
@@ -348,18 +371,71 @@ export default function LibraryPage() {
 
               return (
                 <div className="space-y-8">
-                  {primary.length > 0 && (
+                  {studyTrack === "javascript" && jsLessons.length > 0 ? (
                     <section className="space-y-3">
                       <div className="flex items-center justify-between">
                         <h2 className="text-base font-extrabold text-[#0B1F3A]">
-                          {primaryLabel}
+                          JavaScript Topics ({jsLessons.length})
                         </h2>
                         <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
                           Your Focus
                         </span>
                       </div>
-                      {renderSubjectGrid(primary)}
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                        {jsLessons.map((lesson, idx) => {
+                          const key = makeLessonKey("javascript", lesson.slug);
+                          const isDone = progress.completedLessons.includes(key);
+                          return (
+                            <Link
+                              key={lesson.id}
+                              href={`/library/javascript/${lesson.slug}`}
+                              className="card-surface card-surface-hover p-5 flex flex-col justify-between"
+                            >
+                              <div>
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600">
+                                    Topic {idx + 1}
+                                  </span>
+                                  <LevelBadge level={lesson.level} />
+                                </div>
+                                <h3 className="text-sm font-bold text-[#0B1F3A]">
+                                  {lesson.title}
+                                </h3>
+                                <p className="text-xs text-slate-600 mt-1.5 line-clamp-2">
+                                  {lesson.simpleIntro}
+                                </p>
+                              </div>
+                              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                                <span className="text-slate-500">
+                                  {lesson.estimatedMinutes} min
+                                </span>
+                                <span
+                                  className={`font-bold ${
+                                    isDone ? "text-emerald-600" : "text-[#0B1F3A]"
+                                  }`}
+                                >
+                                  {isDone ? "Completed ✓" : "Start Lesson →"}
+                                </span>
+                              </div>
+                            </Link>
+                          );
+                        })}
+                      </div>
                     </section>
+                  ) : (
+                    primary.length > 0 && (
+                      <section className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-base font-extrabold text-[#0B1F3A]">
+                            {primaryLabel}
+                          </h2>
+                          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                            Your Focus
+                          </span>
+                        </div>
+                        {renderSubjectGrid(primary)}
+                      </section>
+                    )
                   )}
 
                   {secondary.length > 0 && (

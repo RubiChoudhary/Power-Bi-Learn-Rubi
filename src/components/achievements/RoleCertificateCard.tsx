@@ -20,7 +20,11 @@ export function RoleCertificateCard({
   const track = STUDY_TRACKS[activeTrackId];
   const trackSlugs = new Set(track.subjectSlugs);
   const roleTitle =
-    activeTrackId === "power-bi" ? "Power BI Developer" : "Data Analyst";
+    activeTrackId === "power-bi"
+      ? "Power BI Developer"
+      : activeTrackId === "javascript"
+      ? "JavaScript Developer"
+      : "Data Analyst";
 
   const trackSubjects = subjectProgress.filter((s) => trackSlugs.has(s.slug));
   const totalLessons = trackSubjects.reduce((sum, s) => sum + s.totalLessons, 0);
