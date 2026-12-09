@@ -7,6 +7,7 @@ import { createBookmarkService } from "@/services/bookmark.service";
 import { createActivityService } from "@/services/activity.service";
 import { createDashboardService } from "@/services/dashboard.service";
 import { emitLearningEvent } from "@/server/services/defaultEngagementServices";
+import { getCachedCurriculumForStats } from "@/server/cache/curriculumCache";
 
 const learnerRepo = createPrismaLearnerRepository(prisma);
 
@@ -17,4 +18,7 @@ export const progressService = createProgressService({
 });
 export const bookmarkService = createBookmarkService({ repo: learnerRepo });
 export const activityService = createActivityService({ repo: learnerRepo });
-export const dashboardService = createDashboardService({ repo: learnerRepo });
+export const dashboardService = createDashboardService({
+  repo: learnerRepo,
+  getCurriculumForStats: getCachedCurriculumForStats,
+});

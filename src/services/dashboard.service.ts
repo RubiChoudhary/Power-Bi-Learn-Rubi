@@ -9,8 +9,13 @@ import type {
 export function createDashboardService(deps: {
   repo: LearnerRepository;
   nowProvider?: () => Date;
+  getCurriculumForStats?: LearnerRepository["listPublishedCurriculumForStats"];
 }) {
-  const { repo, nowProvider = () => new Date() } = deps;
+  const {
+    repo,
+    nowProvider = () => new Date(),
+    getCurriculumForStats = () => repo.listPublishedCurriculumForStats(),
+  } = deps;
 
   return {
     async getDashboardStats(userId: string): Promise<DashboardStatsDto> {
@@ -26,7 +31,7 @@ export function createDashboardService(deps: {
         activeDates,
         dailyActivities,
       ] = await Promise.all([
-        repo.listPublishedCurriculumForStats(),
+        getCurriculumForStats(),
         repo.listLessonProgress(userId),
         repo.listBookmarks(userId),
         repo.listActivityEvents(

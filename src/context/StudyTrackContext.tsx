@@ -4,7 +4,6 @@ import React, {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -38,52 +37,14 @@ export function StudyTrackProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, setUser } = useAuth();
   const toast = useToast();
-
-  const [studyTrack, setStudyTrack] = useState<StudyTrackId | null>(null);
-  const [isLoadingTrack, setIsLoadingTrack] = useState(false);
-  const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
   const [isSavingTrack, setIsSavingTrack] = useState(false);
 
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      setStudyTrack(null);
-      setHasLoadedProfile(false);
-      setIsLoadingTrack(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setIsLoadingTrack(true);
-    setHasLoadedProfile(false);
-
-    apiClient
-      .get<{ preferredTrack?: string | null }>("/api/profile", {
-        signal: controller.signal,
-        skipUnauthorizedHandler: true,
-      })
-      .then((profile) => {
-        if (controller.signal.aborted) return;
-        setStudyTrack(normalizeStudyTrack(profile?.preferredTrack));
-        setHasLoadedProfile(true);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setHasLoadedProfile(false);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsLoadingTrack(false);
-        }
-      });
-
-    return () => {
-      controller.abort();
-    };
-  }, [user, authLoading]);
+  const studyTrack = useMemo(
+    () => normalizeStudyTrack(user?.preference?.preferredTrack),
+    [user?.preference?.preferredTrack]
+  );
 
   const selectStudyTrack = useCallback(
     async (track: StudyTrackId) => {
@@ -91,8 +52,23 @@ export function StudyTrackProvider({
       setIsSavingTrack(true);
       try {
         await apiClient.patch("/api/profile", { preferredTrack: track });
-        setStudyTrack(track);
-        setHasLoadedProfile(true);
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                preference: prev.preference
+                  ? { ...prev.preference, preferredTrack: track }
+                  : {
+                      dailyGoalMinutes: 20,
+                      preferredSqlDialect: null,
+                      preferredTrack: track,
+                      inAppToasts: true,
+                      emailAchievementAlerts: true,
+                      emailWeeklyDigest: false,
+                    },
+              }
+            : prev
+        );
         toast.success(
           `Your workspace is now tailored for ${STUDY_TRACKS[track].label}. You can switch anytime in Profile.`,
           `${STUDY_TRACKS[track].label} Track Selected`
@@ -106,22 +82,20 @@ export function StudyTrackProvider({
         setIsSavingTrack(false);
       }
     },
-    [user, isSavingTrack, toast]
+    [user, isSavingTrack, setUser, toast]
   );
 
-  const needsSelection = Boolean(
-    user && !authLoading && !isLoadingTrack && hasLoadedProfile && !studyTrack
-  );
+  const needsSelection = Boolean(user && !authLoading && !studyTrack);
 
   const value = useMemo<StudyTrackContextValue>(
     () => ({
       studyTrack,
-      isLoadingTrack,
+      isLoadingTrack: authLoading,
       needsSelection,
       isSavingTrack,
       selectStudyTrack,
     }),
-    [studyTrack, isLoadingTrack, needsSelection, isSavingTrack, selectStudyTrack]
+    [studyTrack, authLoading, needsSelection, isSavingTrack, selectStudyTrack]
   );
 
   return (

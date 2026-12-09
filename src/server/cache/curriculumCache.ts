@@ -1,6 +1,8 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { DifficultyLevel } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { createPrismaLearnerRepository } from "@/repositories/learner.repository";
 import {
   CURRICULUM_CACHE_TAG,
   curriculumService,
@@ -136,6 +138,19 @@ export async function getCachedPublicLessonSections(
 ) {
   assertDatabaseConfigured();
   return cachedPublicLessonSections(slug, subjectSlug);
+}
+
+async function cachedCurriculumForStats() {
+  "use cache";
+  cacheTag(CURRICULUM_CACHE_TAG);
+  cacheLife("minutes");
+  const learnerRepo = createPrismaLearnerRepository(prisma);
+  return learnerRepo.listPublishedCurriculumForStats();
+}
+
+export async function getCachedCurriculumForStats() {
+  assertDatabaseConfigured();
+  return cachedCurriculumForStats();
 }
 
 export async function getCachedPublicLessonResources(
